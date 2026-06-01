@@ -162,16 +162,14 @@ scalable compose
 
 Generate a workflow from a natural-language description::
 
-    scalable compose "Run GCAM reference scenario then Stitches for daily weather"
-    scalable compose "Run Hector model" --output-dir ./generated
+    scalable compose "Run the GCAM reference scenario and downscale land allocation using Demeter" --output-dir ./generated
+    scalable compose "Run the GCAM reference scenario" --output-dir ./generated
 
 Options:
 
 * ``--output-dir`` — Directory for generated files
 * ``--format`` — Output format (``text`` or ``json``)
 * ``--no-ai`` — Use heuristics only
-
-Known model patterns: GCAM, Stitches, Demeter, Tethys, Xanthos, Hector.
 
 scalable migrate
 ~~~~~~~~~~~~~~~~
