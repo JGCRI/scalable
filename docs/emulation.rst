@@ -1,8 +1,8 @@
 Model Emulation
 ===============
 
-The :mod:`scalable.emulation` package (Phase 5) provides scientific model
-emulation capabilities with uncertainty-aware surrogate model dispatch. This
+The :mod:`scalable.emulation` package provides scientific model emulation
+capabilities with uncertainty-aware surrogate model dispatch. This
 enables fast approximations of expensive model runs when confidence is high,
 with automatic fallback to the full model otherwise.
 

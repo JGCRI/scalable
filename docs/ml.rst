@@ -1,10 +1,10 @@
 ML Optimization
 ===============
 
-The :mod:`scalable.ml` package (Phase 5) provides machine-learning-backed
-resource prediction, adaptive worker scaling, and distributed hyperparameter
-tuning. All features degrade gracefully to Phase 2 heuristic advising when
-``scalable[ml]`` is not installed.
+The :mod:`scalable.ml` package provides machine-learning-backed resource
+prediction, adaptive worker scaling, and distributed hyperparameter tuning.
+All features degrade seamlessly to heuristic advising when ``scalable[ml]``
+is not installed.
 
 Installation
 ------------
@@ -42,7 +42,7 @@ Supported model types:
 - ``quantile_regression`` — quantile regression for interval estimates
 
 When insufficient training data is available, ``LearnedAdvisor`` transparently
-falls back to the Phase 2 :class:`~scalable.advising.ResourceAdvisor` heuristic.
+falls back to the :class:`~scalable.advising.ResourceAdvisor` heuristic.
 
 AdaptiveScaler
 --------------

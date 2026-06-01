@@ -1,9 +1,9 @@
 AI Assistants
 =============
 
-Scalable v2.0.0 includes AI-assisted features (Phase 4) that help users
-onboard models, compose workflows, diagnose failures, explain plans, and
-migrate manifests.
+Scalable v2.0.0 includes AI-assisted features that help users onboard
+models, compose workflows, diagnose failures, explain plans, and migrate
+manifests.
 
 All features work **without** an LLM backend via deterministic heuristic
 fallbacks. LLM enhancement is opt-in via the ``SCALABLE_AI_BACKEND``
