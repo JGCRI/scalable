@@ -124,7 +124,7 @@ Scalable provides optional dependency groups for extended features:
     pip install scalable[ml]
 
     # All optional dependencies
-    pip install scalable[ai,cloud,kubernetes,ml]
+    pip install scalable[all]
 
 
 If installation reports that the scripts directory is not in ``PATH``, add the

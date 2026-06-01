@@ -124,7 +124,7 @@ pip install scalable[kubernetes]
 pip install scalable[ml]
 
 # All optional dependencies
-pip install scalable[ai,cloud,kubernetes,ml]
+pip install scalable[all]
 ```
 
 If your shell cannot find installed scripts (for example, `scalable_bootstrap`), add the relevant scripts directory to `PATH`.

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "scalable"
-version = "2.0.0b1"
+version = "2.0.0b2"
 description = "Assist with running models on job queing systems like Slurm"
 authors = [
     { name = "Shashank Lamba" },
@@ -80,6 +80,9 @@ ml = [
     "scikit-learn >= 1.3",
     "dask-ml >= 2023.3.24",
     "joblib >= 1.3",
+]
+all = [
+    "scalable[test,dev,ai,cloud,kubernetes,ml]",
 ]
 
 [project.urls]
