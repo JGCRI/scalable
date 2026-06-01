@@ -262,5 +262,4 @@ See Also
 
 - :doc:`manifest` — Manifest schema and session API
 - :doc:`ml` — ML-backed resource optimization
-- :doc:`emulation` — Model emulation with surrogate dispatch
 - :doc:`telemetry` — Run telemetry that powers diagnosis

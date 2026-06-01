@@ -14,7 +14,7 @@ Interactive Jupyter notebooks accompanying the [documentation tutorials](../docs
 | 6 | [Telemetry](06_telemetry.ipynb) | JSONL events, reports, trend analysis | `pip install scalable` |
 | 7 | [Error Handling](07_error_handling.ipynb) | Retry, partial success, fault tolerance | `pip install scalable` |
 | 8 | [Kubernetes](08_kubernetes.ipynb) | Dask Operator, namespaces, CI/CD | `pip install scalable[kubernetes]` |
-| 9 | [ML & Emulation](09_ml_emulation.ipynb) | LearnedAdvisor, @emulatable, dispatch | `pip install scalable[ml]` |
+| 9 | [ML Optimization](09_ml_emulation.ipynb) | LearnedAdvisor, AdaptiveScaler, hyperparameter tuning | `pip install scalable[ml]` |
 | 10 | [AI Composition](10_ai_composition.ipynb) | onboard, diagnose, compose, migrate | `pip install scalable[ai]` |
 
 ## Quick Start

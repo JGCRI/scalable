@@ -88,7 +88,7 @@ Learning Path
      - Containers, orchestration, pods, operators, namespaces
    * - 9
      - :ref:`beginner_ml_emulation`
-     - Machine learning, surrogate models, uncertainty, active learning
+     - Machine learning, training/inference, features, adaptive scaling
    * - 10
      - :ref:`beginner_ai_composition`
      - LLMs, heuristics, code generation, templates

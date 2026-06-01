@@ -67,7 +67,6 @@ Contents
    telemetry
    advising
    ml
-   emulation
    ai_assistants
    caching
    functions

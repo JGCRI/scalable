@@ -1,7 +1,7 @@
 .. _tutorial_ml_advanced:
 
 ======================================================
-Tutorial 9: ML-Driven Scaling and Model Emulation
+Tutorial 9: ML-Driven Resource Advising and Scaling
 ======================================================
 
 What You Will Learn
@@ -10,11 +10,10 @@ What You Will Learn
 By the end of this tutorial you will:
 
 * Train and use the LearnedAdvisor for ML-backed resource predictions.
+* Compare ML-backed predictions against the deterministic ResourceAdvisor.
+* Choose between linear, random forest, and gradient boosting models.
 * Configure the AdaptiveScaler with ML-informed decisions.
-* Mark functions as emulatable with the ``@emulatable`` decorator.
-* Build, register, and dispatch surrogate models.
-* Implement confidence-gated routing between emulators and full models.
-* Use active learning to improve emulator accuracy over time.
+* Tune model hyperparameters with cross-validation.
 
 Prerequisites
 -------------
@@ -29,13 +28,10 @@ Scenario
 --------
 
 Your pipeline has been running for weeks, accumulating telemetry data. You want
-to leverage this history to (1) automatically predict optimal resource
-allocations for new runs, and (2) replace expensive model invocations with
-fast surrogate models when confidence is high. Both features reduce cost and
-time without sacrificing accuracy.
-
-Part A: ML-Driven Resource Advising
-=====================================
+to leverage this history to automatically predict optimal resource allocations
+for new runs and to drive adaptive scaling decisions in real time. ML-backed
+advising reduces wasted resources, improves throughput, and adapts to the
+unique characteristics of each workload.
 
 Step 1: The ResourceAdvisor (Baseline)
 ---------------------------------------
@@ -237,276 +233,6 @@ For optimal predictions, tune the ML model:
        model_params=best_params,
    )
 
-Part B: Model Emulation
-=========================
-
-Step 6: The @emulatable Decorator
------------------------------------
-
-The :func:`~scalable.emulation.decorator.emulatable` decorator marks expensive
-functions as candidates for surrogate model replacement:
-
-.. code-block:: python
-
-   from scalable import emulatable
-
-
-   @emulatable(
-       tag="gridlabd",
-       inputs=["fuel_cost", "population", "gdp"],
-       outputs=["demand_mw", "energy_price"],
-       uncertainty="required",
-       fallback="full_model",
-       domain={
-           "fuel_cost": (0, 500),
-           "population": (7e9, 12e9),
-           "gdp": (50e12, 200e12),
-       },
-       confidence_threshold=0.9,
-   )
-   def run_energy_scenario(fuel_cost, population, gdp):
-       """Run a full energy demand scenario — takes 30+ minutes."""
-       # ... expensive energy model execution ...
-       return {"demand_mw": 35.2, "energy_price": 0.12}
-
-Decorator parameters:
-
-``tag``
-  Component tag for worker routing when falling back to the full model.
-
-``inputs``
-  Named input parameters the emulator expects. Order matters for training data.
-
-``outputs``
-  Named output values the emulator produces.
-
-``uncertainty``
-  * ``"required"`` — Emulator must provide calibrated uncertainty bounds.
-    Predictions without bounds are rejected.
-  * ``"optional"`` — Point estimates are accepted.
-  * ``"none"`` — No uncertainty checking.
-
-``fallback``
-  Strategy when the emulator is unavailable or confidence is low:
-  * ``"full_model"`` — Execute the original function.
-  * ``"error"`` — Raise an exception.
-  * ``"cached"`` — Try the disk cache.
-
-``domain``
-  Input validation bounds. Predictions outside the domain always fall back to
-  the full model (extrapolation is unreliable).
-
-``confidence_threshold``
-  Minimum emulator confidence for accepting a prediction.
-
-Step 7: Training an Emulator
-------------------------------
-
-Collect training data by running the full model on a design-of-experiments
-grid, then train a surrogate:
-
-.. code-block:: python
-
-   from scalable.emulation import EmulatorRegistry
-   import numpy as np
-
-   # Generate training data (Latin Hypercube or similar)
-   np.random.seed(42)
-   training_inputs = {
-       "fuel_cost": np.random.uniform(0, 500, size=100),
-       "population": np.random.uniform(7e9, 12e9, size=100),
-       "gdp": np.random.uniform(50e12, 200e12, size=100),
-   }
-
-   # Run the full model for each sample (expensive!)
-   training_outputs = []
-   for i in range(100):
-       result = run_energy_scenario(
-           fuel_cost=training_inputs["fuel_cost"][i],
-           population=training_inputs["population"][i],
-           gdp=training_inputs["gdp"][i],
-       )
-       training_outputs.append(result)
-
-   # Register the trained emulator
-   registry = EmulatorRegistry(".scalable/emulators")
-   registry.register(
-       function_name="run_energy_scenario",
-       training_inputs=training_inputs,
-       training_outputs=training_outputs,
-       model_type="gaussian_process",  # Provides uncertainty estimates
-   )
-
-   print(f"Emulator registered: {registry.list()}")
-
-Step 8: Confidence-Gated Dispatch
-----------------------------------
-
-The :class:`~scalable.emulation.dispatch.EmulatorDispatch` routes calls between
-the emulator and full model based on confidence:
-
-.. code-block:: python
-
-   from scalable.emulation import EmulatorDispatch, EmulatorRegistry
-
-   registry = EmulatorRegistry(".scalable/emulators")
-   dispatch = EmulatorDispatch(registry, confidence_threshold=0.9)
-
-   # High-confidence prediction (within training domain)
-   result = dispatch.predict(
-       "run_energy_scenario",
-       inputs={"fuel_cost": 100, "population": 8e9, "gdp": 80e12},
-   )
-   print(f"Source: {result.source}")        # "emulator"
-   print(f"Confidence: {result.confidence:.3f}")  # 0.95
-   print(f"Prediction: {result.values}")    # {'demand_mw': 34.8, 'energy_price': 0.11}
-   print(f"Uncertainty: {result.uncertainty}")  # {'demand_mw': ±1.2, 'energy_price': ±0.02}
-
-   # Low-confidence prediction (edge of domain)
-   result = dispatch.predict(
-       "run_energy_scenario",
-       inputs={"fuel_cost": 490, "population": 11.5e9, "gdp": 190e12},
-   )
-   print(f"Source: {result.source}")        # "full_model" (fell back)
-   print(f"Confidence: {result.confidence:.3f}")  # 0.72 (below threshold)
-
-**Dispatch logic:**
-
-.. code-block:: text
-
-   ┌─────────────────┐     ┌──────────────┐
-   │  Input arrives  │────▶│ Domain check │
-   └─────────────────┘     └──────┬───────┘
-                                   │
-                          In domain?│
-                      ┌────Yes─────┼────No─────┐
-                      │            │            │
-               ┌──────▼──────┐    │    ┌───────▼───────┐
-               │  Emulator   │    │    │  Full model   │
-               │  predict    │    │    │  (fallback)   │
-               └──────┬──────┘    │    └───────────────┘
-                      │            │
-            Confidence > threshold?│
-                 ┌──Yes──┼───No────┐
-                 │       │         │
-          ┌──────▼──┐    │  ┌──────▼───────┐
-          │ Accept  │    │  │  Full model  │
-          │ result  │    │  │  (fallback)  │
-          └─────────┘    │  └──────────────┘
-                         │
-
-Step 9: Active Learning
-------------------------
-
-Improve emulator accuracy by strategically selecting which points to run with
-the full model:
-
-.. code-block:: python
-
-   from scalable.emulation import ActiveLearner
-
-   learner = ActiveLearner(
-       registry=registry,
-       function_name="run_energy_scenario",
-       acquisition="uncertainty",  # Sample where emulator is least confident
-       batch_size=10,
-   )
-
-   # Get the next batch of points to evaluate with the full model
-   next_points = learner.suggest()
-   print(f"Suggested {len(next_points)} points for full model evaluation:")
-   for point in next_points[:3]:
-       print(f"  fuel_cost={point['fuel_cost']:.0f}, "
-             f"population={point['population']:.2e}, "
-             f"gdp={point['gdp']:.2e}")
-
-   # Run full model on suggested points
-   new_results = []
-   for point in next_points:
-       result = run_energy_scenario(**point)
-       new_results.append(result)
-
-   # Update the emulator with new data
-   learner.update(next_points, new_results)
-   print(f"Emulator updated. New training size: {learner.training_size}")
-   print(f"Estimated accuracy improvement: {learner.accuracy_gain:.1%}")
-
-Active learning acquisition strategies:
-
-* ``"uncertainty"`` — Sample where prediction uncertainty is highest.
-* ``"expected_improvement"`` — Sample where model is likely wrong.
-* ``"random"`` — Uniform random (baseline comparison).
-
-Step 10: Emulation in Production Workflows
---------------------------------------------
-
-Integrate emulation into your pipeline for massive speedups:
-
-.. code-block:: python
-
-   from scalable import ScalableSession, emulatable, cacheable
-   from scalable.emulation import EmulatorDispatch, EmulatorRegistry
-
-
-   @emulatable(
-       tag="gridlabd",
-       inputs=["fuel_cost", "population"],
-       outputs=["demand_mw"],
-       uncertainty="required",
-       fallback="full_model",
-       confidence_threshold=0.9,
-   )
-   @cacheable(return_type=dict, fuel_cost=float, population=float)
-   def run_scenario(fuel_cost: float, population: float) -> dict:
-       """Full model — 30 min per call."""
-       # ... expensive computation ...
-       return {"demand_mw": fuel_cost * 0.1 + population * 1e-10}
-
-
-   def run_pipeline():
-       session = ScalableSession.from_yaml("./scalable.yaml", target="local")
-       client = session.start()
-
-       registry = EmulatorRegistry(".scalable/emulators")
-       dispatch = EmulatorDispatch(registry, confidence_threshold=0.9)
-
-       results = []
-       emulated_count = 0
-       full_model_count = 0
-
-       for fc in range(0, 500, 10):
-           for pop in [8e9, 9e9, 10e9]:
-               # Try emulator first
-               result = dispatch.predict(
-                   "run_scenario",
-                   inputs={"fuel_cost": fc, "population": pop},
-               )
-
-               if result.source == "emulator":
-                   results.append(result.values)
-                   emulated_count += 1
-               else:
-                   # Fall back to full model via distributed workers
-                   fut = client.submit(run_scenario, fc, pop, tag="gridlabd")
-                   results.append(fut.result())
-                   full_model_count += 1
-
-       print(f"Total scenarios: {emulated_count + full_model_count}")
-       print(f"  Emulated: {emulated_count} ({emulated_count/(emulated_count+full_model_count)*100:.0f}%)")
-       print(f"  Full model: {full_model_count}")
-       print(f"  Time saved: ~{emulated_count * 30} minutes")
-
-       session.close()
-
-Expected output:
-
-.. code-block:: text
-
-   Total scenarios: 150
-     Emulated: 128 (85%)
-     Full model: 22
-     Time saved: ~3840 minutes
-
 Troubleshooting
 ---------------
 
@@ -518,27 +244,20 @@ Troubleshooting
 **"ImportError: scikit-learn not installed"**
   Install the ML extra: ``pip install scalable[ml]``.
 
-**Emulator confidence is always low**
-  The training domain may not cover your query inputs. Run active learning to
-  expand coverage, or check that your domain bounds in ``@emulatable`` match
-  the actual input range.
+**Confidence is consistently low**
+  The model has not seen enough varied inputs. Continue running the workflow
+  to grow the telemetry history, then refit the advisor.
 
-**"EmulatorRegistry: no emulator registered for function"**
-  You must train and register an emulator before dispatch can use it. See
-  Step 7 for the registration process.
-
-**Active learning suggests the same points repeatedly**
-  The learner converges when uncertainty is uniformly low across the domain.
-  If it's suggesting the same points, your emulator may already be well-trained.
-  Check ``learner.mean_uncertainty`` — if it's below your threshold, no
-  further training is needed.
+**Cross-validation scores are unstable across folds**
+  Your dataset may be too small or imbalanced. Aim for 50+ runs with a mix of
+  input characteristics before relying on tuned hyperparameters.
 
 Next Steps
 ----------
 
 * :ref:`tutorial_ai_composition` — Use AI assistants to generate workflow
-  configurations that incorporate emulation.
-* :ref:`tutorial_telemetry` — Track emulator vs. full model usage in telemetry
-  for cost analysis.
-* :ref:`tutorial_cloud_integration` — Deploy emulator-backed workflows to cloud
-  for maximum cost savings.
+  configurations that incorporate ML-driven advising.
+* :ref:`tutorial_telemetry` — Track ML-driven scaling decisions and resource
+  utilization in telemetry for cost analysis.
+* :ref:`tutorial_cloud_integration` — Deploy ML-backed adaptive workflows to
+  cloud for maximum cost efficiency.

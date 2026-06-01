@@ -69,7 +69,7 @@ Recommended Learning Path
      - Dask Operator, namespaces, pod management
    * - 9
      - :ref:`tutorial_ml_advanced`
-     - LearnedAdvisor, AdaptiveScaler, @emulatable
+     - LearnedAdvisor, AdaptiveScaler, hyperparameter tuning
    * - 10
      - :ref:`tutorial_ai_composition`
      - init-component, diagnose, compose, migrate

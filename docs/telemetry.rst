@@ -43,7 +43,6 @@ The telemetry system records the following event categories:
 - **Failure events** — error classification and stack traces
 - **Artifact events** — output registration and storage references
 - **Cost events** — cloud provider cost estimates
-- **Emulation events** — emulator dispatch decisions
 
 CLI reporting
 -------------

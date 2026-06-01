@@ -120,7 +120,7 @@ Scalable provides optional dependency groups for extended features:
     # Kubernetes provider (Dask Kubernetes Operator)
     pip install scalable[kubernetes]
 
-    # ML optimization and emulation (LearnedAdvisor, AdaptiveScaler, emulators)
+    # ML optimization (LearnedAdvisor, AdaptiveScaler)
     pip install scalable[ml]
 
     # All optional dependencies
@@ -377,7 +377,6 @@ After setup:
 * Review run telemetry in :doc:`telemetry`.
 * Use deterministic history-based recommendations from :doc:`advising`.
 * For ML-driven optimization, see :doc:`ml`.
-* For model emulation, see :doc:`emulation`.
 * For AI-assisted onboarding and diagnosis, see :doc:`ai_assistants`.
 * For cloud and Kubernetes targets, see :doc:`cloud` and :doc:`kubernetes`.
 * For artifact storage, see :doc:`artifacts`.
