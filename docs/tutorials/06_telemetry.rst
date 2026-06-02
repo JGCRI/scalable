@@ -40,7 +40,7 @@ automatically records structured events to disk:
 .. code-block:: text
 
    .scalable/runs/
-   └── run-20260520T035200Z-energy-forecast-a1b2c3d4/
+   └── run-20260520T035200Z-demeter-lulcc-a1b2c3d4/
        ├── run.json           # Run metadata (start time, target, manifest lock)
        ├── manifest.yaml      # Snapshot of the manifest used
        ├── plan.json          # Execution plan snapshot
@@ -68,8 +68,8 @@ The ``run.json`` file contains the run's identity and configuration:
 .. code-block:: json
 
    {
-     "run_id": "run-20260520T035200Z-energy-forecast-a1b2c3d4",
-     "project_name": "energy-forecast",
+     "run_id": "run-20260520T035200Z-demeter-lulcc-a1b2c3d4",
+     "project_name": "demeter-lulcc",
      "target_name": "local",
      "provider_name": "local",
      "manifest_lock": "sha256:a3b8f1...",
@@ -91,9 +91,9 @@ Step 3: Task Events
 
 .. code-block:: json
 
-   {"task_id": "run_gcam-0", "task_name": "run_gcam", "state": "submitted", "timestamp": "2026-05-20T03:52:01Z", "tag": "gcam"}
-   {"task_id": "run_gcam-0", "task_name": "run_gcam", "state": "running", "timestamp": "2026-05-20T03:52:02Z", "worker_id": "worker-gcam-0"}
-   {"task_id": "run_gcam-0", "task_name": "run_gcam", "state": "succeeded", "timestamp": "2026-05-20T03:55:30Z", "duration_s": 208.5}
+   {"task_id": "run_demeter_scenario-0", "task_name": "run_demeter_scenario", "state": "submitted", "timestamp": "2026-05-20T03:52:01Z", "tag": "gcam"}
+   {"task_id": "run_demeter_scenario-0", "task_name": "run_demeter_scenario", "state": "running", "timestamp": "2026-05-20T03:52:02Z", "worker_id": "worker-demeter-0"}
+   {"task_id": "run_demeter_scenario-0", "task_name": "run_demeter_scenario", "state": "succeeded", "timestamp": "2026-05-20T03:55:30Z", "duration_s": 208.5}
 
 States: ``submitted`` → ``running`` → ``succeeded`` | ``failed`` | ``cancelled``
 
@@ -105,7 +105,7 @@ Analyzing task durations:
    import pandas as pd
    from pathlib import Path
 
-   run_dir = Path(".scalable/runs/run-20260520T035200Z-energy-forecast-a1b2c3d4")
+   run_dir = Path(".scalable/runs/run-20260520T035200Z-demeter-lulcc-a1b2c3d4")
 
    tasks = []
    with open(run_dir / "tasks.jsonl") as f:
@@ -136,8 +136,8 @@ Step 4: Resource Utilization Events
 
 .. code-block:: json
 
-   {"entity_type": "task", "entity_id": "run_gcam-0", "cpu_percent": 78.5, "memory_mb": 14200, "timestamp": "2026-05-20T03:53:00Z"}
-   {"entity_type": "worker", "entity_id": "worker-gcam-0", "cpu_percent": 82.1, "memory_mb": 15800, "timestamp": "2026-05-20T03:53:00Z"}
+   {"entity_type": "task", "entity_id": "run_demeter_scenario-0", "cpu_percent": 78.5, "memory_mb": 14200, "timestamp": "2026-05-20T03:53:00Z"}
+   {"entity_type": "worker", "entity_id": "worker-demeter-0", "cpu_percent": 82.1, "memory_mb": 15800, "timestamp": "2026-05-20T03:53:00Z"}
 
 Build a utilization timeline:
 
@@ -175,10 +175,10 @@ Step 5: Worker Lifecycle Events
 
 .. code-block:: json
 
-   {"worker_id": "worker-gcam-0", "event": "started", "tag": "gcam", "timestamp": "2026-05-20T03:52:00Z"}
-   {"worker_id": "worker-gcam-0", "event": "task_assigned", "task_id": "run_gcam-0", "timestamp": "2026-05-20T03:52:01Z"}
-   {"worker_id": "worker-gcam-0", "event": "idle", "timestamp": "2026-05-20T03:55:30Z"}
-   {"worker_id": "worker-gcam-0", "event": "removed", "timestamp": "2026-05-20T03:58:00Z", "reason": "scale_down"}
+   {"worker_id": "worker-demeter-0", "event": "started", "tag": "gcam", "timestamp": "2026-05-20T03:52:00Z"}
+   {"worker_id": "worker-demeter-0", "event": "task_assigned", "task_id": "run_demeter_scenario-0", "timestamp": "2026-05-20T03:52:01Z"}
+   {"worker_id": "worker-demeter-0", "event": "idle", "timestamp": "2026-05-20T03:55:30Z"}
+   {"worker_id": "worker-demeter-0", "event": "removed", "timestamp": "2026-05-20T03:58:00Z", "reason": "scale_down"}
 
 This lets you calculate:
 
@@ -199,7 +199,7 @@ The quickest way to review a run:
 .. code-block:: text
 
    ═══════════════════════════════════════════════════════════
-   Run Report: run-20260520T035200Z-energy-forecast-a1b2c3d4
+   Run Report: run-20260520T035200Z-demeter-lulcc-a1b2c3d4
    ═══════════════════════════════════════════════════════════
    Status: completed
    Target: local (provider: local)
@@ -213,7 +213,7 @@ The quickest way to review a run:
      Cache hits: 12
 
    Workers:
-     gcam: 4 started, 0 failed
+     demeter: 4 started, 0 failed
      postprocess: 2 started, 0 failed
 
    Resource Usage (mean):
@@ -229,7 +229,7 @@ Export as JSON for downstream processing:
 .. code-block:: json
 
    {
-     "run_id": "run-20260520T035200Z-energy-forecast-a1b2c3d4",
+     "run_id": "run-20260520T035200Z-demeter-lulcc-a1b2c3d4",
      "status": "completed",
      "duration_seconds": 390,
      "tasks": {"submitted": 50, "succeeded": 50, "failed": 0},

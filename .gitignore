@@ -112,3 +112,6 @@ communicator/src/communicator
 # Existing repo-specific generated files
 # -----------------------------
 scalable/custom_types.py
+# Demeter tutorial artifacts (see docs/tutorials/demeter_setup.rst)
+/demeter_data/
+/outputs/

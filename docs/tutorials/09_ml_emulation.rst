@@ -44,7 +44,7 @@ Before ML, Scalable provides a deterministic, quantile-based advisor:
 
    advisor = ResourceAdvisor.from_history("./.scalable/runs")
    recommendation = advisor.recommend(
-       task="run_gcam",
+       task="run_demeter_scenario",
        target="local",
        confidence=0.95,
    )
@@ -58,14 +58,14 @@ Expected output:
 
 .. code-block:: text
 
-   Recommended workers: {'gcam': 4}
-   Resources: {'gcam': {'cpus': 8, 'memory': '32G', 'walltime': '02:30:00'}}
+   Recommended workers: {'demeter': 4}
+   Resources: {'demeter': {'cpus': 8, 'memory': '32G', 'walltime': '02:30:00'}}
    Confidence: 0.95
    Evidence: {'runs_analyzed': 12, 'method': 'quantile', 'percentile': 95}
 
 The deterministic advisor uses simple quantile statistics (P95 of historical
 duration and resource usage). It's reliable but doesn't adapt to input
-characteristics — it treats all invocations of ``run_gcam`` identically.
+characteristics — it treats all invocations of ``run_demeter_scenario`` identically.
 
 Step 2: The LearnedAdvisor (ML-Enhanced)
 -----------------------------------------
@@ -86,7 +86,7 @@ task features:
 
    # Predict resources for a specific task with input features
    recommendation = advisor.recommend(
-       task="run_gcam",
+       task="run_demeter_scenario",
        target="hpc",
        features={
            "num_scenarios": 50,
@@ -103,8 +103,8 @@ Expected output:
 
 .. code-block:: text
 
-   Predicted workers: {'gcam': 8}
-   Predicted resources: {'gcam': {'cpus': 16, 'memory': '48G', 'walltime': '03:15:00'}}
+   Predicted workers: {'demeter': 8}
+   Predicted resources: {'demeter': {'cpus': 16, 'memory': '48G', 'walltime': '03:15:00'}}
    Model confidence: 0.87
 
 **How it works:**
@@ -146,14 +146,14 @@ Choose via CLI:
 .. code-block:: bash
 
    # Use the ML advisor from CLI
-   scalable advise --task run_gcam --model-type gradient_boosting --format json
+   scalable advise --task run_demeter_scenario --model-type gradient_boosting --format json
 
 .. code-block:: json
 
    {
-     "task": "run_gcam",
-     "workers": {"gcam": 8},
-     "resources": {"gcam": {"cpus": 16, "memory": "48G", "walltime": "03:15:00"}},
+     "task": "run_demeter_scenario",
+     "workers": {"demeter": 8},
+     "resources": {"demeter": {"cpus": 16, "memory": "48G", "walltime": "03:15:00"}},
      "confidence": 0.87,
      "model_type": "gradient_boosting"
    }
@@ -173,8 +173,8 @@ Combine the LearnedAdvisor with real-time scaling:
    # Create adaptive scaler backed by ML predictions
    scaler = AdaptiveScaler(
        advisor=advisor,
-       min_workers={"gcam": 2, "postprocess": 1},
-       max_workers={"gcam": 30, "postprocess": 10},
+       min_workers={"demeter": 2, "postprocess": 1},
+       max_workers={"demeter": 30, "postprocess": 10},
        scale_up_threshold=0.7,
        scale_down_threshold=0.3,
        cooldown_seconds=90,
@@ -185,11 +185,11 @@ Combine the LearnedAdvisor with real-time scaling:
 
    # Submit work in batches and let the scaler decide
    for batch in scenario_batches:
-       futures = [client.submit(run_gcam, s, tag="gcam") for s in batch]
+       futures = [client.submit(run_demeter_scenario, s, tag="demeter") for s in batch]
 
        decision = scaler.evaluate(
            pending_tasks=[{"tag": "gcam", "features": {"input_size_mb": s.size}} for s in batch],
-           active_workers={"gcam": 10},
+           active_workers={"demeter": 10},
            recent_completions=[{"tag": "gcam", "duration_s": 180}],
        )
 

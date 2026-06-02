@@ -40,6 +40,10 @@ Prerequisites
 
 * Completed :ref:`beginner_getting_started` and :ref:`beginner_manifest_system`.
 * ``pip install scalable[ai]`` (installs ``jinja2``, ``rich``).
+* :ref:`tutorial_demeter_setup` — the running example throughout this
+  tutorial onboards the real
+  `Demeter <https://github.com/JGCRI/demeter>`_ model that lives in
+  ``capabilities/demeter``.
 * For LLM mode (optional): an API key for OpenAI, or a running Ollama instance.
 * Heuristic mode works without any AI setup.
 
@@ -129,8 +133,8 @@ Key Concepts Explained
    **Good prompt:**
      "Generate a Scalable manifest for an energy modeling workflow with:
      - 2 targets: local (4 workers) and AWS Fargate
-     - 1 component: gridlabd (8 CPUs, 32GB RAM, Apptainer container)
-     - 1 task: run_simulation bound to gridlabd"
+     - 1 component: demeter (4 CPUs, 16GB RAM, Apptainer container)
+     - 1 task: run_demeter_scenario bound to demeter"
 
    Scalable's AI assistants handle prompt engineering internally — they
    construct detailed prompts from your high-level commands.
@@ -205,20 +209,18 @@ For this tutorial, all examples work in **heuristic mode** (no API key
 needed). LLM mode enhances the output quality but isn't required.
 
 
-Step 2: Onboarding a New Component
--------------------------------------
+Step 2: Onboarding the Demeter Component
+-------------------------------------------
 
-You're adding a new model (WaterShed) to your pipeline. Instead of writing
-the component definition manually, let the assistant help:
+You're adding a real model — the
+`Demeter <https://github.com/JGCRI/demeter>`_ land-use / land-cover
+disaggregation model — to your pipeline. Instead of writing the component
+definition manually, let the assistant analyze the cloned repository for
+you:
 
 .. code-block:: bash
 
-   scalable init-component \
-     --name watershed \
-     --image ghcr.io/watershed/model:3.0 \
-     --cpus 4 \
-     --memory 16G \
-     --description "Hydrological watershed model for runoff simulation"
+   scalable init-component ./capabilities/demeter --name demeter --no-ai
 
 Output (heuristic mode):
 
@@ -226,32 +228,39 @@ Output (heuristic mode):
 
    # Generated component definition
    components:
-     watershed:
-       image: ghcr.io/watershed/model:3.0
+     demeter:
+       image: ghcr.io/jgcri/demeter:2.0.1
        cpus: 4
        memory: 16G
-       tags: [hydrology, watershed]
+       tags: [lulcc, downscaling, gcam]
+       mounts:
+         ./demeter_data: /data
        env:
-         WATERSHED_DATA: /data/watershed
+         DEMETER_DATA: /data
 
    tasks:
-     run_watershed:
-       component: watershed
+     run_demeter_scenario:
+       component: demeter
+       cache: true
 
 .. admonition:: What happened here
    :class: note
 
    The assistant:
 
-   1. Took your high-level inputs (name, image, resources)
-   2. Applied templates with sensible defaults
-   3. Inferred tags from the description ("watershed" → hydrology tag)
-   4. Generated matching task bindings
-   5. Added common environment variable patterns
+   1. Read ``setup.py`` and ``requirements.txt`` to determine that this is
+      a Python 3.9+ package
+   2. Detected ``Dockerfile.scalable`` and proposed a matching image tag
+   3. Inferred tags from the README ("downscaling", "GCAM", "land-use")
+   4. Generated matching task bindings with caching enabled (Demeter runs
+      are deterministic per-config, so caching is safe by default)
+   5. Suggested a mount for the example data directory created by
+      ``demeter.get_package_data(...)``
 
-   In LLM mode, it could also suggest optimal resource allocations based on
-   the model type, recommend mount points for data, and generate a
-   preload script.
+   In LLM mode, it could also read the module docstrings to suggest optimal
+   resource allocations per spatial resolution, and generate a preload
+   script that warms the constraint files into memory before the first
+   task executes.
 
 
 Step 3: Diagnosing Failures
@@ -261,7 +270,7 @@ When a run fails, the diagnostic assistant helps identify root causes:
 
 .. code-block:: bash
 
-   scalable diagnose --run run-20260520T...-energy-forecast-abc123
+   scalable diagnose --run run-20260520T...-demeter-lulcc-abc123
 
 Output:
 
@@ -271,21 +280,26 @@ Output:
    Diagnosis Report
    ═══════════════════════════════════════
 
-   Failures: 3 of 100 tasks
+   Failures: 3 of 50 tasks
 
    Root Cause Analysis:
    ────────────────────
    1. MEMORY_EXHAUSTION (2 tasks)
-      Tasks: run_simulation(47), run_simulation(92)
-      Evidence: MemoryError raised, peak memory 15.8GB exceeds 16GB limit
-      Recommendation: Increase component memory to 24G or add memory-aware
-      task splitting
+      Tasks: run_demeter_scenario(ssp1_0p05),
+             run_demeter_scenario(ssp5_0p05)
+      Evidence: MemoryError raised inside ProcessStep, peak memory
+      15.8GB exceeds the 16GB limit. Both scenarios use
+      ``spatial_resolution = 0.05``.
+      Recommendation: Apply the ``k8s-fine-resolution`` overlay (which
+      bumps ``demeter.memory`` to 64G) for fine-resolution scenarios.
 
    2. INVALID_INPUT (1 task)
-      Task: run_simulation(13)
-      Evidence: ValueError raised in 0.1s (fast fail pattern)
-      Recommendation: Validate input data before submission or add
-      input-checking wrapper
+      Task: run_demeter_scenario(reference_v3)
+      Evidence: IOError raised in 0.1s (fast fail pattern):
+      ``constraints/soil_quality.csv not found``.
+      Recommendation: Add ``constraints/`` to the demeter component's
+      ``mounts:`` block, or copy the file into ``demeter_data/`` before
+      fan-out.
 
    Suggested Fixes:
    ────────────────
@@ -293,7 +307,7 @@ Output:
      overlays:
        fix-oom:
          components:
-           analysis:
+           demeter:
              memory: 24G
 
 .. admonition:: 💡 Key Concept: Root Cause Analysis
@@ -303,8 +317,9 @@ Output:
    failure, not just the symptom.
 
    * Symptom: "Task failed with MemoryError"
-   * Root cause: "Component memory (16G) is insufficient for scenarios with
-     >1000 nodes (which need ~20GB)"
+   * Root cause: "Component memory (16G) is insufficient for Demeter
+     scenarios at 0.05° resolution, which expand the projected-LU CSV to
+     500k+ grid cells and need ~20GB during the kernel-density step"
 
    The diagnostic assistant uses patterns in telemetry (failure timing,
    error types, resource usage) to infer root causes.
@@ -317,7 +332,7 @@ Get a human-readable explanation of what a plan will do:
 
 .. code-block:: bash
 
-   scalable explain ./scalable.yaml --target aws
+   scalable explain ./docs/examples/scalable.demeter.yaml --target aws
 
 Output:
 
@@ -328,19 +343,22 @@ Output:
 
    This execution plan will:
 
-   1. Deploy to AWS Fargate in us-east-1 region
-   2. Start with 2 workers, scaling up to 10 based on demand
-   3. Each worker has 4 vCPUs and 16GB RAM
-   4. Workers run the ghcr.io/energy-model:latest container
-   5. Results stored to s3://my-bucket/scalable-runs/
+   1. Deploy the demeter-lulcc project to AWS Fargate in us-east-1 region
+   2. Start with 1 demeter worker, scaling up to 10 based on the scenario
+      backlog
+   3. Each demeter worker has 4 vCPUs and 16GB RAM
+   4. Workers run the ghcr.io/jgcri/demeter:2.0.1 container
+   5. Per-scenario outputs stored to s3://${ARTIFACT_STORAGE}/demeter-lulcc/
 
-   Estimated cost: $5.38 for a 2-hour run at full scale
+   Estimated cost: $4.82 for a 50-scenario run (≈ 2.5 hours of Fargate
+   compute + S3 storage)
 
    Key decisions:
-   • Adaptive scaling chosen (min=2, max=10) — cost-efficient for
-     variable workloads
+   • Adaptive scaling chosen (min=1, max=10) — cost-efficient because
+     scenario count is variable
    • Fargate selected — no server management overhead
-   • S3 storage — durable, accessible from any future run
+   • S3 storage — durable, accessible from any future Demeter run for
+     comparison
 
 This is especially useful for:
 
@@ -357,9 +375,10 @@ The most powerful assistant — generate manifests from natural language:
 .. code-block:: bash
 
    scalable compose \
-     --description "Energy modeling pipeline with GridLAB-D simulation \
-     (8 CPUs, 32GB RAM, containerized) followed by demand aggregation \
-     (2 CPUs, 4GB). Needs local and AWS targets with adaptive scaling."
+     --description "Demeter LULCC pipeline that downscales GCAM \
+     scenarios in parallel (4 CPUs, 16GB RAM, containerized) followed by \
+     NetCDF aggregation (2 CPUs, 8GB). Needs local and AWS targets with \
+     adaptive scaling."
 
 Output:
 
@@ -368,13 +387,13 @@ Output:
    # Generated by scalable compose
    version: 1
    project:
-     name: energy-modeling
+     name: demeter-lulcc
 
    targets:
      local:
        provider: local
        max_workers: 4
-       threads_per_worker: 2
+       threads_per_worker: 1
        processes: true
        containers: none
 
@@ -382,30 +401,30 @@ Output:
        provider: aws
        region: us-east-1
        cluster_type: fargate
-       worker_cpu: 8192
-       worker_mem: 32768
-       image: ${CONTAINER_IMAGE}
+       worker_cpu: 4096
+       worker_mem: 16384
+       image: ${ECR_DEMETER_IMAGE}
        adaptive:
-         minimum: 2
-         maximum: 20
+         minimum: 1
+         maximum: 10
 
    components:
-     gridlabd:
-       cpus: 8
-       memory: 32G
-       image: ${GRIDLABD_IMAGE}
-       tags: [simulation, energy]
+     demeter:
+       cpus: 4
+       memory: 16G
+       image: ghcr.io/jgcri/demeter:2.0.1
+       tags: [lulcc, downscaling, gcam]
 
      postprocess:
        cpus: 2
-       memory: 4G
-       tags: [analysis]
+       memory: 8G
+       tags: [lulcc, aggregation]
 
    tasks:
-     run_gridlabd:
-       component: gridlabd
+     run_demeter_scenario:
+       component: demeter
 
-     aggregate_demand:
+     aggregate_demeter_outputs:
        component: postprocess
 
 .. admonition:: Heuristic vs. LLM composition
@@ -416,9 +435,9 @@ Output:
    requests.
 
    **LLM mode:** Understands context and nuance. Can handle complex
-   descriptions like "similar to our hydrology pipeline but for energy,
-   with larger workers and spot instances for cost savings." Generates
-   more tailored output.
+   descriptions like "similar to our reference Demeter pipeline but for
+   the SSP1-5 ensemble, with the k8s-fine-resolution overlay applied for
+   spatial_resolution <= 0.1° scenarios." Generates more tailored output.
 
 
 Step 6: Migrating Between Providers
@@ -428,7 +447,8 @@ Moving a workflow from one provider to another:
 
 .. code-block:: bash
 
-   scalable migrate ./scalable.yaml --from slurm --to kubernetes
+   scalable migrate ./docs/examples/scalable.demeter.yaml \
+     --from slurm --to kubernetes
 
 Output:
 
@@ -440,17 +460,19 @@ Output:
    targets:
      k8s:  # Replaces 'hpc' target
        provider: kubernetes
-       namespace: team-energy
-       image: ${CONTAINER_IMAGE}        # NEW: K8s requires container image
+       namespace: demeter-prod
+       image: ghcr.io/jgcri/demeter:2.0.1   # already on the demeter component
        adaptive:
          minimum: 2
-         maximum: 64                    # Mapped from Slurm max_workers
+         maximum: 20                    # Mapped from Slurm max_workers
 
    # Migration notes:
-   # - Slurm 'queue: batch' → K8s namespace 'team-energy'
-   # - Slurm 'walltime' → K8s resource limits (no direct equivalent)
+   # - Slurm 'queue: short' → K8s namespace 'demeter-prod'
+   # - Slurm 'walltime' → K8s pod activeDeadlineSeconds (no direct equivalent)
    # - Slurm 'interface: ib0' → removed (K8s uses pod networking)
-   # - NEW: container image required (Slurm used bare metal)
+   # - Apptainer mount './demeter_data:/data' → PVC 'demeter-data-pvc'
+   # - The hpc-large overlay (demeter.memory: 64G) is preserved as
+   #   k8s-fine-resolution so it can be re-applied per-target.
 
 .. admonition:: Why migration is complex
    :class: hint
@@ -573,6 +595,10 @@ What You Learned
 
 Next Steps
 -----------
+
+* :ref:`tutorial_demeter_setup` — One-time setup (clone, install,
+  ``demeter.get_package_data``, optional Docker image build) for the
+  examples in this tutorial.
 
 You've completed all 10 beginner tutorials! You now have a solid foundation
 in:

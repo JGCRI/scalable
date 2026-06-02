@@ -65,7 +65,7 @@ Every provider implements the same interface:
        def estimate_cost(self, spec: DeploymentSpec, plan: ScalePlan) -> CostEstimate | None: ...
 
 This means your workflow code is **provider-agnostic** — the same
-``client.submit(func, arg, tag="gcam")`` call works identically whether the
+``client.submit(func, arg, tag="demeter")`` call works identically whether the
 cluster is local threads, Slurm jobs, or Kubernetes pods.
 
 Step 2: Local Provider — Development & CI
@@ -149,8 +149,8 @@ HPC nodes:
        interface: ib0
 
    components:
-     gcam:
-       image: ghcr.io/jgcri/gcam:7.0
+     demeter:
+       image: ghcr.io/jgcri/demeter:2.0.1
        cpus: 10
        memory: 20G
        mounts:
@@ -180,22 +180,22 @@ The Slurm provider:
 
    # Register component profiles
    cluster.add_container(
-       tag="gcam",
+       tag="demeter",
        cpus=10,
        memory="20G",
        dirs={"/qfs/people/user/work/gcam-core": "/gcam-core"},
    )
 
    # Scale up — submits 5 Slurm jobs
-   cluster.add_workers(n=5, tag="gcam")
+   cluster.add_workers(n=5, tag="demeter")
 
    # Submit work
    client = ScalableClient(cluster)
-   futures = [client.submit(run_gcam, scenario, tag="gcam") for scenario in scenarios]
+   futures = [client.submit(run_demeter_scenario, scenario, tag="demeter") for scenario in scenarios]
    results = client.gather(futures)
 
    # Scale down — cancels 3 Slurm jobs
-   cluster.remove_workers(n=3, tag="gcam")
+   cluster.remove_workers(n=3, tag="demeter")
 
 **Why explicit tag-based scaling?** HPC jobs are expensive. Unlike cloud
 auto-scaling where you can spin up instances in seconds, Slurm jobs may wait
@@ -266,8 +266,8 @@ and adjusts workers in real-time:
    client = session.start()
 
    scaler = AdaptiveScaler(
-       min_workers={"gcam": 2, "postprocess": 1},
-       max_workers={"gcam": 20, "postprocess": 10},
+       min_workers={"demeter": 2, "postprocess": 1},
+       max_workers={"demeter": 20, "postprocess": 10},
        scale_up_threshold=0.8,    # Scale up when 80% of workers are busy
        scale_down_threshold=0.2,  # Scale down when <20% utilization
        cooldown_seconds=120,      # Wait 2 min between decisions
@@ -275,12 +275,12 @@ and adjusts workers in real-time:
 
    # In your task submission loop:
    for batch in scenario_batches:
-       futures = [client.submit(run_gcam, s, tag="gcam") for s in batch]
+       futures = [client.submit(run_demeter_scenario, s, tag="demeter") for s in batch]
 
        # Evaluate scaling after each batch
        decision = scaler.evaluate(
            pending_tasks=[{"tag": "gcam"} for _ in range(len(batch))],
-           active_workers={"gcam": client.worker_count("gcam")},
+           active_workers={"demeter": client.worker_count("gcam")},
        )
 
        if decision.has_changes:
@@ -351,7 +351,7 @@ Scalable supports heterogeneous pools via multiple components:
 .. code-block:: yaml
 
    components:
-     gcam:
+     demeter:
        cpus: 8
        memory: 32G
        tags: [compute-heavy]
@@ -363,7 +363,7 @@ Scalable supports heterogeneous pools via multiple components:
 
    tasks:
      simulate:
-       component: gcam
+       component: demeter
      analyze:
        component: postprocess
 
@@ -373,7 +373,7 @@ In your workflow, you submit to each pool independently:
 
    # Compute-heavy tasks go to gcam workers
    sim_futures = [
-       client.submit(run_simulation, params, tag="gcam")
+       client.submit(run_simulation, params, tag="demeter")
        for params in simulation_params
    ]
 
@@ -418,7 +418,7 @@ Telemetry also records worker lifecycle events:
 .. code-block:: text
 
    Workers:
-     gcam: 5 started, 3 removed, 2 final
+     demeter: 5 started, 3 removed, 2 final
      postprocess: 2 started, 0 removed, 2 final
    Scaling events: 3 scale-up, 1 scale-down
 

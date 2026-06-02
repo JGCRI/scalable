@@ -29,6 +29,21 @@ Prerequisites
 No HPC cluster, Docker installation, or cloud credentials are required for this
 tutorial — we run everything locally.
 
+.. admonition:: Where this is going
+   :class: tip
+
+   This tutorial uses a deliberately trivial ``hello-scalable`` project so
+   you can verify the install in a few minutes. Tutorials 2–10 then graduate
+   to a realistic running example: downscaling
+   `Demeter <https://github.com/JGCRI/demeter>`_ land-use / land-cover
+   projections across many GCAM scenarios in parallel
+   (project ``demeter-lulcc``, components ``preprocess``, ``demeter``,
+   ``postprocess``). When you're ready to actually execute that pipeline,
+   :ref:`tutorial_demeter_setup` walks through the one-time setup
+   (``pip install -e capabilities/demeter`` +
+   ``demeter.get_package_data("./demeter_data")``) and the canonical
+   :download:`scalable.demeter.yaml  </examples/scalable.demeter.yaml>`.
+
 Step 1: Install Scalable
 ------------------------
 

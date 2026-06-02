@@ -197,7 +197,7 @@ Long-running tasks need timeouts to prevent runaway processes:
 
    from concurrent.futures import TimeoutError
 
-   future = client.submit(expensive_simulation, params, tag="gcam")
+   future = client.submit(expensive_simulation, params, tag="demeter")
 
    try:
        result = future.result(timeout=3600)  # 1-hour timeout
@@ -232,8 +232,8 @@ Every failure is recorded in ``failures.jsonl``:
      "timestamp": "2026-05-20T04:15:30Z",
      "details": {
        "phase": "task_execution",
-       "task_id": "run_gcam-7",
-       "worker_id": "worker-gcam-2",
+       "task_id": "run_demeter_scenario-7",
+       "worker_id": "worker-demeter-2",
        "traceback": "Traceback (most recent call last):\n  ..."
      }
    }
@@ -290,7 +290,7 @@ analyzes telemetry and provides human-readable explanations:
 
 .. code-block:: text
 
-   Diagnosis for run-20260520T...-energy-forecast-a1b2c3d4:
+   Diagnosis for run-20260520T...-demeter-lulcc-a1b2c3d4:
 
    ⚠ 13 failures detected across 3 categories:
 

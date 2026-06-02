@@ -1,9 +1,13 @@
 # Scalable manifest targeting AWS Fargate
 # Requires: pip install scalable[cloud]
+#
+# Demeter LULCC running example — see docs/tutorials/demeter_setup.rst
+# for the full setup instructions and docs/examples/scalable.demeter.yaml
+# for the canonical multi-target version.
 
 version: 1
 project:
-  name: energy-model-aws
+  name: demeter-lulcc-aws
   default_storage: s3://my-bucket/scalable-runs/
 
 targets:
@@ -14,7 +18,7 @@ targets:
     instance_type: m5.xlarge
     worker_cpu: 4096
     worker_mem: 16384
-    image: 123456789.dkr.ecr.us-east-1.amazonaws.com/energy-model:latest
+    image: 123456789.dkr.ecr.us-east-1.amazonaws.com/demeter:2.0.1
     execution_role_arn: arn:aws:iam::123456789:role/ecsTaskExecutionRole
     task_role_arn: arn:aws:iam::123456789:role/ecsTaskRole
     subnets:
@@ -27,24 +31,24 @@ targets:
       maximum: 10
 
 components:
-  gcam:
-    image: 123456789.dkr.ecr.us-east-1.amazonaws.com/gcam:7.0
+  demeter:
+    image: 123456789.dkr.ecr.us-east-1.amazonaws.com/demeter:2.0.1
     cpus: 4
     memory: 16G
-    tags: [multi-sector-dynamics, energy]
+    tags: [lulcc, downscaling, gcam]
 
   postprocess:
     cpus: 2
     memory: 8G
-    tags: [postprocess]
+    tags: [lulcc, aggregation]
 
 tasks:
-  run_gcam:
-    component: gcam
+  run_demeter_scenario:
+    component: demeter
     cache: true
     outputs:
-      database: dir
+      output_dir: dir
 
-  aggregate:
+  aggregate_demeter_outputs:
     component: postprocess
     cache: true

@@ -166,7 +166,7 @@ After every run, Scalable creates a run directory with structured telemetry:
 .. code-block:: text
 
    .scalable/runs/
-   └── run-20260520T035200Z-energy-forecast-a1b2c3d4/
+   └── run-20260520T035200Z-demeter-lulcc-a1b2c3d4/
        ├── run.json           # Run metadata (start time, target, manifest)
        ├── manifest.yaml      # Snapshot of the manifest used
        ├── plan.json          # Execution plan snapshot
@@ -266,7 +266,7 @@ The CLI provides quick summaries:
 .. code-block:: text
 
    ═══════════════════════════════════════════════
-   Run Report: run-20260520T035200Z-energy-forecast-a1b2c3d4
+   Run Report: run-20260520T035200Z-demeter-lulcc-a1b2c3d4
    ═══════════════════════════════════════════════
    Target: local (provider: local)
    Duration: 45.2s

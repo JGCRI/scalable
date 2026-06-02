@@ -31,7 +31,7 @@ trained on run telemetry history.
        "./.scalable/runs",
        model_type="gradient_boosting",
    )
-   recommendation = advisor.recommend(task="run_gcam", target="local")
+   recommendation = advisor.recommend(task="run_demeter_scenario", target="local")
    print(recommendation.resources)
    print(recommendation.confidence)
 
@@ -123,8 +123,8 @@ command line:
 
 .. code-block:: bash
 
-   scalable advise --task run_gcam --target local --confidence 0.95
-   scalable advise --task run_gcam --model-type random_forest --format json
+   scalable advise --task run_demeter_scenario --target local --confidence 0.95
+   scalable advise --task run_demeter_scenario --model-type random_forest --format json
 
 Options:
 

@@ -1,51 +1,55 @@
 # Scalable manifest targeting GKE (Google Kubernetes Engine)
 # Requires: pip install scalable[kubernetes]
+#
+# Demeter LULCC running example — see docs/tutorials/demeter_setup.rst
+# for the full setup instructions and docs/examples/scalable.demeter.yaml
+# for the canonical multi-target version.
 
 version: 1
 project:
-  name: energy-model-gke
+  name: demeter-lulcc-gke
   default_storage: gs://my-bucket/scalable-runs/
 
 targets:
   gke:
     provider: kubernetes
-    namespace: energy-prod
-    image: gcr.io/my-project/energy-model:latest
+    namespace: demeter-prod
+    image: gcr.io/my-project/demeter:2.0.1
     adaptive:
       minimum: 2
       maximum: 20
     overlay: gke-prod
 
 components:
-  gcam:
-    image: gcr.io/my-project/gcam:7.0
+  demeter:
+    image: gcr.io/my-project/demeter:2.0.1
     cpus: 8
     memory: 32G
-    tags: [multi-sector-dynamics, energy]
+    tags: [lulcc, downscaling, gcam]
     env:
-      GCAM_DATA: /data/gcam
+      DEMETER_DATA: /data
 
   postprocess:
     image: gcr.io/my-project/postprocess:latest
     cpus: 4
     memory: 16G
-    tags: [postprocess]
+    tags: [lulcc, aggregation]
 
 tasks:
-  run_gcam:
-    component: gcam
+  run_demeter_scenario:
+    component: demeter
     cache: true
     outputs:
-      database: dir
+      output_dir: dir
 
-  aggregate:
+  aggregate_demeter_outputs:
     component: postprocess
     cache: true
 
 overlays:
   gke-prod:
     components:
-      gcam:
+      demeter:
         memory: 64G
         cpus: 16
       postprocess:
@@ -53,11 +57,11 @@ overlays:
   gke-dev:
     targets:
       gke:
-        namespace: energy-dev
+        namespace: demeter-dev
         adaptive:
           minimum: 1
           maximum: 5
     components:
-      gcam:
+      demeter:
         memory: 16G
         cpus: 4

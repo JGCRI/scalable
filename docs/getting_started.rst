@@ -358,7 +358,7 @@ Scalable v2.0.0 provides a full CLI for manifest-driven workflows:
     scalable plan ./scalable.yaml --target local --dry-run
     scalable run ./scalable.yaml --target local --workflow workflow.py
     scalable report --latest
-    scalable advise --task run_gcam --target local
+    scalable advise --task run_demeter_scenario --target local
     scalable init-component ./path/to/model --name gcam
     scalable diagnose --latest
     scalable explain plan.json

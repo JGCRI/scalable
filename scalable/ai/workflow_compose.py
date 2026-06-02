@@ -432,7 +432,11 @@ def _compose_with_ai(
 ) -> ComposeResult:
     """Generate workflow with AI enhancement."""
     prompt = COMPOSE_PROMPT.format(description=description)
-    response = backend.complete(prompt, system=SYSTEM_PROMPT)
+    # Compose emits three files (workflow.py + components.yaml + README) in
+    # one response; the default 4096-token budget is routinely truncated
+    # mid-workflow.py, which leaves the YAML section empty. Bump the budget
+    # to fit a realistic three-file response.
+    response = backend.complete(prompt, system=SYSTEM_PROMPT, max_tokens=8192)
 
     # Parse response into files
     workflow_py = _extract_file_section(response, "workflow.py") or ""
@@ -448,6 +452,17 @@ def _compose_with_ai(
         except SyntaxError as e:
             warnings.append(f"Generated Python has syntax issues: {e}")
 
+    # Normalise the components fragment: LLMs often ignore the prompt
+    # contract and either wrap their output in a top-level ``components:``
+    # key or invent fields that aren't in the manifest schema. Strip the
+    # wrapper if present and warn (don't drop) on unknown fields so the
+    # caller can spot drift quickly.
+    if components_yaml:
+        components_yaml, fragment_warnings = _normalize_components_fragment(
+            components_yaml
+        )
+        warnings.extend(fragment_warnings)
+
     return ComposeResult(
         description=description,
         workflow_py=workflow_py or "# AI generation failed - use heuristic template",
@@ -459,10 +474,112 @@ def _compose_with_ai(
     )
 
 
+_VALID_COMPONENT_KEYS = frozenset(
+    {
+        "image",
+        "runtime",
+        "cpus",
+        "memory",
+        "mounts",
+        "env",
+        "tags",
+        "preload_script",
+    }
+)
+
+
+def _normalize_components_fragment(fragment: str) -> tuple[str, list[str]]:
+    """Coerce LLM-emitted YAML into the flat manifest-compatible shape.
+
+    Returns a ``(yaml_text, warnings)`` pair. The function is intentionally
+    permissive: it only mutates the structure when the deviation is
+    unambiguous (e.g. an outer ``components:`` wrapper, an alias for
+    ``cpus``). Any unknown keys are flagged as warnings and dropped, with
+    the original key name reported so the caller can decide whether to
+    add it back manually.
+    """
+
+    warnings: list[str] = []
+    try:
+        import yaml as _yaml  # type: ignore[import-untyped]
+    except ImportError:
+        return fragment, warnings
+
+    parsed = _yaml.safe_load(fragment)
+    if not isinstance(parsed, dict):
+        return fragment, warnings
+
+    # Strip an outer ``components:`` wrapper if the LLM ignored the
+    # prompt and emitted one anyway.
+    if list(parsed.keys()) == ["components"] and isinstance(parsed["components"], dict):
+        parsed = parsed["components"]
+        warnings.append(
+            "Stripped redundant 'components:' wrapper from AI-generated fragment"
+        )
+
+    # Re-shape each component to use only schema-allowed keys.
+    cleaned: dict[str, dict[str, Any]] = {}
+    for name, value in parsed.items():
+        if not isinstance(value, dict):
+            warnings.append(f"Skipping non-mapping component {name!r}")
+            continue
+        normalised: dict[str, Any] = {}
+        unknown_keys: list[str] = []
+        for key, val in value.items():
+            if key in _VALID_COMPONENT_KEYS:
+                normalised[key] = val
+            elif key in {"cores", "cpu"}:
+                normalised.setdefault("cpus", val)
+            else:
+                unknown_keys.append(key)
+        if unknown_keys:
+            warnings.append(
+                f"Component {name!r}: dropped unknown keys {sorted(unknown_keys)} "
+                f"(allowed: {sorted(_VALID_COMPONENT_KEYS)})"
+            )
+        # Force ``cpus`` to be an int and ``memory`` to be a string.
+        if "cpus" in normalised:
+            try:
+                normalised["cpus"] = int(normalised["cpus"])
+            except (TypeError, ValueError):
+                warnings.append(
+                    f"Component {name!r}: non-integer cpus={normalised['cpus']!r}; dropped"
+                )
+                normalised.pop("cpus", None)
+        if "memory" in normalised and not isinstance(normalised["memory"], str):
+            normalised["memory"] = str(normalised["memory"])
+        cleaned[name] = normalised
+
+    if not cleaned:
+        return fragment, warnings
+
+    return (
+        _yaml.dump(cleaned, default_flow_style=False, sort_keys=False),
+        warnings,
+    )
+
+
 def _extract_file_section(response: str, filename: str) -> str | None:
-    """Extract a file section from AI response delimited by --- filename ---."""
+    """Extract a file section from AI response delimited by --- filename ---.
+
+    Some LLMs wrap each section's payload in a Markdown code fence
+    (``` ```python ... ``` ```); strip those fences so callers see the
+    raw file contents.
+    """
     pattern = rf"---\s*{re.escape(filename)}\s*---\s*\n(.*?)(?=---\s*\w|$)"
     match = re.search(pattern, response, re.DOTALL)
-    if match:
-        return match.group(1).strip()
-    return None
+    if not match:
+        return None
+
+    body = match.group(1).strip()
+    if not body:
+        return None
+
+    # Strip a leading ``` or ```language fence (and the matching trailing one).
+    fence_open = re.match(r"^```[A-Za-z0-9_+\-.]*\s*\n", body)
+    if fence_open:
+        body = body[fence_open.end() :]
+        # Drop the closing fence if present.
+        body = re.sub(r"\n\s*```\s*$", "", body)
+
+    return body.strip() or None

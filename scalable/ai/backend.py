@@ -126,12 +126,58 @@ class OpenAIBackend:
             messages.append({"role": "system", "content": system})
         messages.append({"role": "user", "content": prompt})
 
-        response = client.chat.completions.create(
-            model=self._model,
-            messages=messages,
-            temperature=temperature,
-            max_tokens=max_tokens,
-        )
+        # GPT-5 / o-series and some Azure deployments reject ``temperature``
+        # and ``max_tokens`` outright (the latter must be sent as
+        # ``max_completion_tokens``). Retry the request with each
+        # offending field stripped, in priority order, instead of letting
+        # the BadRequest bubble up and hide what the AI assistant was
+        # actually doing.
+        request_kwargs: dict[str, Any] = {
+            "model": self._model,
+            "messages": messages,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+        }
+
+        def _is_unsupported_param(exc: Exception, param: str) -> bool:
+            # Provider error messages quote the parameter name with a
+            # mix of straight quotes, escaped quotes, or no quotes at
+            # all (e.g. ``param: "temperature"``). Normalise both sides
+            # by stripping all quote-like characters before comparing.
+            text = str(exc).lower()
+            stripped = text.replace("\\'", "").replace("'", "").replace('"', "")
+            return (
+                ("unsupported parameter" in stripped or "unsupported value" in stripped)
+                and param.lower() in stripped
+            )
+
+        attempt_log: list[str] = []
+        while True:
+            try:
+                response = client.chat.completions.create(**request_kwargs)
+                break
+            except openai.BadRequestError as exc:  # type: ignore[attr-defined]
+                if "temperature" in request_kwargs and _is_unsupported_param(exc, "temperature"):
+                    attempt_log.append("dropped temperature (model rejected default 0.0)")
+                    request_kwargs.pop("temperature")
+                    continue
+                if "max_tokens" in request_kwargs and _is_unsupported_param(exc, "max_tokens"):
+                    attempt_log.append(
+                        "renamed max_tokens -> max_completion_tokens (GPT-5 / o-series)"
+                    )
+                    request_kwargs["max_completion_tokens"] = request_kwargs.pop("max_tokens")
+                    continue
+                raise
+        if attempt_log:
+            # Surface the auto-adjustment so callers can see why their
+            # config was massaged when they investigate logs.
+            import logging
+
+            logging.getLogger("scalable.ai.backend").info(
+                "OpenAIBackend auto-adjusted request for model %r: %s",
+                self._model,
+                "; ".join(attempt_log),
+            )
         return response.choices[0].message.content or ""
 
     def available(self) -> bool:

@@ -14,7 +14,7 @@ Quick start
 
     advisor = ResourceAdvisor.from_history("./.scalable/runs")
     recommendation = advisor.recommend(
-        task="run_gcam",
+        task="run_demeter_scenario",
         target="local",
         confidence=0.95,
     )
@@ -42,7 +42,7 @@ CLI access
 
 .. code-block:: bash
 
-    scalable advise --task run_gcam --target local --confidence 0.95
+    scalable advise --task run_demeter_scenario --target local --confidence 0.95
 
 The CLI ``advise`` command first attempts ML-backed recommendations (if
 ``scalable[ml]`` is installed) and falls back to the heuristic advisor when

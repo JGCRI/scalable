@@ -119,7 +119,7 @@ Key Concepts Explained
    .. code-block:: text
 
       Model: features → prediction
-      Example: [task="gridlabd", nodes=1200, history_avg=45s] → memory=12GB
+      Example: [task="demeter", scenarios=50, history_avg=45s] → memory=12GB
 
    Think of a model as a function that was "written" by the training process
    rather than by a human programmer. The model doesn't understand what it's
@@ -261,21 +261,21 @@ A workflow using ML-informed advising and adaptive scaling:
 
    # 1. ML-informed resource allocation
    advisor = LearnedAdvisor.from_history("./.scalable/runs")
-   recommendation = advisor.recommend(task="run_gridlabd")
+   recommendation = advisor.recommend(task="run_demeter_scenario")
    print(f"Recommended: {recommendation.resources} (confidence={recommendation.confidence})")
 
    # 2. Adaptive scaler driven by the ML advisor
    scaler = AdaptiveScaler(
        advisor=advisor,
-       min_workers={"gridlabd": 2},
-       max_workers={"gridlabd": 20},
+       min_workers={"demeter": 2},
+       max_workers={"demeter": 20},
    )
 
    # 3. Run with ML-optimized resources
    session = ScalableSession.from_yaml("./scalable.yaml", target="local")
    client = session.start()
 
-   futures = [client.submit(run_gridlabd, i, tag="gridlabd")
+   futures = [client.submit(run_demeter_scenario, i, tag="demeter")
               for i in range(100)]
    results = client.gather(futures)
 

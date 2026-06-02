@@ -27,8 +27,8 @@ Scenario
 --------
 
 You are building an energy modeling pipeline with two stages: a computationally
-expensive simulation (GridLAB-D) and a lighter post-processing step (demand
-aggregation). The pipeline must run locally during development, on an HPC
+expensive disaggregation step (Demeter) and a lighter post-processing step
+(NetCDF aggregation). The pipeline must run locally during development, on an HPC
 cluster for production, and eventually in the cloud. The manifest system lets
 you describe all three targets in a single file.
 
@@ -60,13 +60,13 @@ Step 2: The Project Block
 .. code-block:: yaml
 
    project:
-     name: energy-forecast
+     name: demeter-lulcc
      default_storage: ./outputs
      local_cache: ./cache
 
 ``name``
   Identifies the project in telemetry run IDs (e.g.,
-  ``run-20260520T...-energy-forecast-a1b2c3d4``). Use lowercase with hyphens.
+  ``run-20260520T...-demeter-lulcc-a1b2c3d4``). Use lowercase with hyphens.
 
 ``default_storage``
   Base URI for artifact output. Can be a local path, S3 URI
@@ -107,7 +107,7 @@ Targets are named execution environments. You can define as many as you need:
        instance_type: m5.xlarge
        worker_cpu: 4096
        worker_mem: 16384
-       image: 123456789.dkr.ecr.us-east-1.amazonaws.com/energy-model:latest
+       image: 123456789.dkr.ecr.us-east-1.amazonaws.com/demeter:2.0.1
        adaptive:
          minimum: 1
          maximum: 10
@@ -143,18 +143,18 @@ Components are resource profiles for your workloads:
 .. code-block:: yaml
 
    components:
-     gridlabd:
-       image: ghcr.io/gridlab-d/gridlabd:5.0
+     demeter:
+       image: ghcr.io/jgcri/demeter:2.0.1
        runtime: apptainer
        cpus: 8
        memory: 32G
        mounts:
-         /data/gridlabd: /gridlabd-core
+         ./demeter_data: /data
          /shared/outputs: /outputs
        env:
-         GRIDLABD_DATA: /gridlabd-core/data
-       tags: [multi-sector-dynamics, energy]
-       preload_script: ./scripts/gridlabd_preload.sh
+         DEMETER_DATA: /data
+       tags: [lulcc, downscaling, gcam]
+       preload_script: ./scripts/demeter_preload.sh
 
      postprocess:
        cpus: 2
@@ -203,8 +203,8 @@ Tasks bind named work units to components:
 .. code-block:: yaml
 
    tasks:
-     run_gcam:
-       component: gcam
+     run_demeter_scenario:
+       component: demeter
        cache: true
        outputs:
          database: dir
@@ -278,20 +278,20 @@ base manifest when a target references them:
        overlay: hpc-large
 
    components:
-     gcam:
+     demeter:
        cpus: 4
        memory: 16G
 
    overlays:
      hpc-large:
        components:
-         gcam:
+         demeter:
            cpus: 16
            memory: 64G
 
      hpc-debug:
        components:
-         gcam:
+         demeter:
            cpus: 2
            memory: 8G
 
@@ -316,7 +316,7 @@ You can also override target options via overlays:
              minimum: 1
              maximum: 3
        components:
-         gcam:
+         demeter:
            cpus: 4
            memory: 16G
 
@@ -399,7 +399,7 @@ Here is a production-ready manifest combining all concepts:
 
    version: 1
    project:
-     name: energy-forecast
+     name: demeter-lulcc
      default_storage: ${ARTIFACT_STORAGE:-./outputs}
 
    targets:
@@ -434,13 +434,13 @@ Here is a production-ready manifest combining all concepts:
          maximum: 20
 
    components:
-     gridlabd:
-       image: ghcr.io/gridlab-d/gridlabd:5.0
+     demeter:
+       image: ghcr.io/jgcri/demeter:2.0.1
        cpus: 4
        memory: 16G
-       tags: [multi-sector-dynamics, energy]
+       tags: [lulcc, downscaling, gcam]
        env:
-         GRIDLABD_DATA: /gridlabd-core/data
+         DEMETER_DATA: /data
 
      postprocess:
        cpus: 2
@@ -448,8 +448,8 @@ Here is a production-ready manifest combining all concepts:
        tags: [analysis]
 
    tasks:
-     run_gridlabd:
-       component: gridlabd
+     run_demeter_scenario:
+       component: demeter
        cache: true
        outputs:
          database: dir
@@ -461,7 +461,7 @@ Here is a production-ready manifest combining all concepts:
    overlays:
      hpc-prod:
        components:
-         gridlabd:
+         demeter:
            cpus: 16
            memory: 64G
          postprocess:
@@ -470,7 +470,7 @@ Here is a production-ready manifest combining all concepts:
 
      hpc-debug:
        components:
-         gridlabd:
+         demeter:
            cpus: 2
            memory: 4G
          postprocess:
