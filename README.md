@@ -4,7 +4,7 @@
 
 # Scalable
 
-[![PyPI](https://img.shields.io/pypi/v/scalable.svg)](https://pypi.org/project/scalable/)
+[![PyPI](https://img.shields.io/pypi/v/scalable.svg)](https://pypi.org/project/scalable/2.0.0b6/)
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue.svg)](https://pypi.org/project/scalable/)
 [![Docs](https://readthedocs.org/projects/scalable/badge/?version=latest)](https://jgcri.github.io/scalable/)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.15487700.svg)](https://doi.org/10.5281/zenodo.20295640)
