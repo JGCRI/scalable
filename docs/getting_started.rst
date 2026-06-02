@@ -120,11 +120,11 @@ Scalable provides optional dependency groups for extended features:
     # Kubernetes provider (Dask Kubernetes Operator)
     pip install scalable[kubernetes]
 
-    # ML optimization and emulation (LearnedAdvisor, AdaptiveScaler, emulators)
+    # ML optimization (LearnedAdvisor, AdaptiveScaler)
     pip install scalable[ml]
 
     # All optional dependencies
-    pip install scalable[ai,cloud,kubernetes,ml]
+    pip install scalable[all]
 
 
 If installation reports that the scripts directory is not in ``PATH``, add the
@@ -358,7 +358,7 @@ Scalable v2.0.0 provides a full CLI for manifest-driven workflows:
     scalable plan ./scalable.yaml --target local --dry-run
     scalable run ./scalable.yaml --target local --workflow workflow.py
     scalable report --latest
-    scalable advise --task run_gcam --target local
+    scalable advise --task run_demeter_scenario --target local
     scalable init-component ./path/to/model --name gcam
     scalable diagnose --latest
     scalable explain plan.json
@@ -377,7 +377,6 @@ After setup:
 * Review run telemetry in :doc:`telemetry`.
 * Use deterministic history-based recommendations from :doc:`advising`.
 * For ML-driven optimization, see :doc:`ml`.
-* For model emulation, see :doc:`emulation`.
 * For AI-assisted onboarding and diagnosis, see :doc:`ai_assistants`.
 * For cloud and Kubernetes targets, see :doc:`cloud` and :doc:`kubernetes`.
 * For artifact storage, see :doc:`artifacts`.

@@ -249,8 +249,8 @@ that functions submitted under that task should honor the cache:
 .. code-block:: yaml
 
    tasks:
-     run_gcam:
-       component: gcam
+     run_demeter_scenario:
+       component: demeter
        cache: true
 
      postprocess:
@@ -316,7 +316,7 @@ verified:
 .. code-block:: python
 
    @cacheable(return_type=dict, recompute=True, params=dict)
-   def run_gcam(params: dict) -> dict:
+   def run_demeter_scenario(params: dict) -> dict:
        ...
 
 **Strategy 3: Version the function name**
@@ -327,7 +327,7 @@ logic changes:
 .. code-block:: python
 
    @cacheable(return_type=dict, params=dict)
-   def run_gcam_v3(params: dict) -> dict:
+   def run_demeter_scenario_v3(params: dict) -> dict:
        # v3: fixed fuel cost calculation
        ...
 
@@ -366,7 +366,7 @@ Workflow:
 
    # These will check local cache, then remote, then compute
    futures = [
-       client.submit(run_gcam, scenario, tag="gcam")
+       client.submit(run_demeter_scenario, scenario, tag="demeter")
        for scenario in range(50)
    ]
    results = client.gather(futures)

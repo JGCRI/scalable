@@ -432,7 +432,7 @@ The ``scalable report`` command summarizes scaling behavior:
 
 .. code-block:: text
 
-   Run: run-20260520T...-energy-forecast-abc123
+   Run: run-20260520T...-demeter-lulcc-abc123
    Target: local (provider: local)
    Workers: peak=4, avg=3.2
    Tasks: 20 completed, 0 failed

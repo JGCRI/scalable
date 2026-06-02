@@ -45,8 +45,8 @@ GCP Provider (Scaffold)
 -----------------------
 
 The :class:`~scalable.providers.cloud.gcp.GCPProvider` is a validation-only
-scaffold in Phase 3. It validates manifest options but raises
-``NotImplementedError`` on ``build_cluster()``.
+scaffold. It validates manifest options but raises ``NotImplementedError``
+on ``build_cluster()``.
 
 Target options:
 

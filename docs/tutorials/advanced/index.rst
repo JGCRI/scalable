@@ -49,3 +49,15 @@ Advanced Topics
 These tutorials explore Scalable's advanced and differentiating capabilities.
 They assume familiarity with the core features and, in some cases, access to
 external infrastructure (Kubernetes clusters, cloud accounts).
+
+Running the Demeter Example End-to-End
+---------------------------------------
+
+.. toctree::
+   :maxdepth: 1
+
+   ../demeter_setup
+
+The tutorials above use a real Demeter LULCC pipeline as their running
+example. The setup guide above explains the one-time installation and
+data download you need to actually execute the code blocks.

@@ -33,6 +33,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Documentation recommends beginner path**: `README.md`, `docs/getting_started.rst`,
   and `docs/tutorials/index.rst` now recommend starting with beginner tutorials for
   users unfamiliar with distributed computing concepts.
+- **New optional dependency extra**: added `[project.optional-dependencies] all`
+  to install test, dev, ai, cloud, kubernetes, and ml dependency groups in one
+  command (`pip install scalable[all]`).
+
+### Changed
+
+- Bumped package version to `2.0.0b2`.
+- Updated installation examples in `README.md` and `docs/getting_started.rst`
+  to use `pip install scalable[all]` for all optional dependencies.
 
 ---
 

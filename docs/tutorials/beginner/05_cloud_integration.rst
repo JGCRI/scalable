@@ -214,7 +214,7 @@ Here's how you configure a cloud target in your manifest:
    # scalable.yaml
    version: 1
    project:
-     name: energy-model
+     name: demeter-lulcc
      default_storage: s3://${S3_BUCKET}/scalable-runs/
 
    targets:
@@ -231,7 +231,7 @@ Here's how you configure a cloud target in your manifest:
        instance_type: m5.xlarge
        worker_cpu: 4096      # 4 vCPUs (in Fargate units: 1024 = 1 vCPU)
        worker_mem: 16384     # 16 GB (in MB)
-       image: 123456789.dkr.ecr.us-east-1.amazonaws.com/energy-model:latest
+       image: 123456789.dkr.ecr.us-east-1.amazonaws.com/demeter:2.0.1
        adaptive:
          minimum: 1
          maximum: 10
@@ -380,11 +380,11 @@ The actual deployment workflow:
 .. code-block:: bash
 
    # Build your container image
-   docker build -t energy-model:latest .
+   docker build -t demeter:2.0.1 .
 
    # Tag and push to AWS ECR
-   docker tag energy-model:latest 123456789.dkr.ecr.us-east-1.amazonaws.com/energy-model:latest
-   docker push 123456789.dkr.ecr.us-east-1.amazonaws.com/energy-model:latest
+   docker tag demeter:2.0.1 123456789.dkr.ecr.us-east-1.amazonaws.com/demeter:2.0.1
+   docker push 123456789.dkr.ecr.us-east-1.amazonaws.com/demeter:2.0.1
 
    # Run in the cloud
    scalable run ./scalable.yaml --target aws
@@ -411,7 +411,7 @@ Google Cloud works similarly:
        cluster_type: cloud_run
        worker_cpu: 4
        worker_mem: 16384
-       image: gcr.io/my-project/energy-model:latest
+       image: gcr.io/my-project/demeter:2.0.1
        adaptive:
          minimum: 2
          maximum: 20

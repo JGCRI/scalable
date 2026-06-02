@@ -9,6 +9,7 @@ notebooks/.ipynb_checkpoints/
 notebooks/beginner/.ipynb_checkpoints/
 notebooks/intermediate/.ipynb_checkpoints/
 notebooks/advanced/.ipynb_checkpoints/
+.scalable/
 
 # -----------------------------
 # Python bytecode / caches
@@ -111,3 +112,6 @@ communicator/src/communicator
 # Existing repo-specific generated files
 # -----------------------------
 scalable/custom_types.py
+# Demeter tutorial artifacts (see docs/tutorials/demeter_setup.rst)
+/demeter_data/
+/outputs/

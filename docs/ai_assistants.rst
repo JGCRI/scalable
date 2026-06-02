@@ -1,9 +1,9 @@
 AI Assistants
 =============
 
-Scalable v2.0.0 includes AI-assisted features (Phase 4) that help users
-onboard models, compose workflows, diagnose failures, explain plans, and
-migrate manifests.
+Scalable v2.0.0 includes AI-assisted features that help users onboard
+models, compose workflows, diagnose failures, explain plans, and migrate
+manifests.
 
 All features work **without** an LLM backend via deterministic heuristic
 fallbacks. LLM enhancement is opt-in via the ``SCALABLE_AI_BACKEND``
@@ -162,16 +162,14 @@ scalable compose
 
 Generate a workflow from a natural-language description::
 
-    scalable compose "Run GCAM reference scenario then Stitches for daily weather"
-    scalable compose "Run Hector model" --output-dir ./generated
+    scalable compose "Run the GCAM reference scenario and downscale land allocation using Demeter" --output-dir ./generated
+    scalable compose "Run the GCAM reference scenario" --output-dir ./generated
 
 Options:
 
 * ``--output-dir`` — Directory for generated files
 * ``--format`` — Output format (``text`` or ``json``)
 * ``--no-ai`` — Use heuristics only
-
-Known model patterns: GCAM, Stitches, Demeter, Tethys, Xanthos, Hector.
 
 scalable migrate
 ~~~~~~~~~~~~~~~~
@@ -264,5 +262,4 @@ See Also
 
 - :doc:`manifest` — Manifest schema and session API
 - :doc:`ml` — ML-backed resource optimization
-- :doc:`emulation` — Model emulation with surrogate dispatch
 - :doc:`telemetry` — Run telemetry that powers diagnosis

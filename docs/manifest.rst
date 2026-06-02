@@ -36,7 +36,7 @@ Minimal example:
         containers: none
 
     components:
-      gcam:
+      demeter:
         image: /containers/gcam.sif
         cpus: 2
         memory: 8G
@@ -44,9 +44,8 @@ Minimal example:
           /host/data: /data
 
     tasks:
-      run_gcam:
-        component: gcam
-
+      run_demeter_scenario:
+        component: demeter
 Project configuration
 ---------------------
 

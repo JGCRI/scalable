@@ -42,8 +42,7 @@ The telemetry system records the following event categories:
 - **Cache events** — hit/miss for ``@cacheable`` decorated functions
 - **Failure events** — error classification and stack traces
 - **Artifact events** — output registration and storage references
-- **Cost events** — cloud provider cost estimates (Phase 3+)
-- **Emulation events** — emulator dispatch decisions (Phase 5)
+- **Cost events** — cloud provider cost estimates
 
 CLI reporting
 -------------

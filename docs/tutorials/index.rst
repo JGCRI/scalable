@@ -32,6 +32,7 @@ Advanced Tutorials
    :maxdepth: 1
 
    advanced/index
+   demeter_setup
 
 Recommended Learning Path
 --------------------------
@@ -69,7 +70,7 @@ Recommended Learning Path
      - Dask Operator, namespaces, pod management
    * - 9
      - :ref:`tutorial_ml_advanced`
-     - LearnedAdvisor, AdaptiveScaler, @emulatable
+     - LearnedAdvisor, AdaptiveScaler, hyperparameter tuning
    * - 10
      - :ref:`tutorial_ai_composition`
      - init-component, diagnose, compose, migrate
@@ -111,9 +112,21 @@ Throughout these tutorials:
 * All code examples use Python 3.11+ syntax.
 * Shell commands assume a Unix-like environment (macOS/Linux). Windows
   equivalents are noted where they differ.
-* The project name ``energy-forecast`` and component names ``gridlabd``,
-  ``watershed``, ``postprocess`` appear consistently across tutorials as a
-  running example.
+* **Running example.** Tutorials 2–10 use the
+  `Demeter <https://github.com/JGCRI/demeter>`_ land-use / land-cover
+  disaggregation model (cloned into ``capabilities/demeter``) as the
+  running example. The project name is ``demeter-lulcc`` and the
+  components are ``preprocess``, ``demeter``, and ``postprocess``. The
+  canonical pipeline is::
+
+     prepare_demeter_config -> run_demeter_scenario (×N) -> aggregate_demeter_outputs
+
+  Tutorial 1 keeps a deliberately trivial ``hello-scalable`` project so
+  installation can be verified before the larger story begins. See
+  :ref:`tutorial_demeter_setup` for the one-time setup that makes the
+  examples actually executable
+  (:download:`scalable.demeter.yaml  </examples/scalable.demeter.yaml>` +
+  ``docs/examples/workflow_demeter.py``).
 * Environment variables use the ``${VAR:-default}`` pattern for portability.
-* Expected output blocks show representative output — exact values (timestamps,
-  hashes, run IDs) will differ on your machine.
+* Expected output blocks show representative output — exact values
+  (timestamps, hashes, run IDs) will differ on your machine.

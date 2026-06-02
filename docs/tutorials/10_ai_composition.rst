@@ -10,7 +10,9 @@ What You Will Learn
 By the end of this tutorial you will:
 
 * Use the AI assistant suite to accelerate workflow development.
-* Onboard new model components with ``scalable init-component``.
+* Onboard new model components with ``scalable init-component``, using the
+  real :doc:`Demeter <demeter_setup>` repository in
+  ``capabilities/demeter`` as the input.
 * Diagnose run failures with ``scalable diagnose``.
 * Generate human-readable explanations of execution plans.
 * Compose new workflows from natural language descriptions.
@@ -22,17 +24,38 @@ Prerequisites
 
 * Completed :ref:`tutorial_getting_started` and :ref:`tutorial_manifest_system`.
 * ``pip install scalable[ai]`` (installs ``jinja2``, ``rich``).
+* :ref:`tutorial_demeter_setup` — the running example throughout this
+  tutorial assumes ``capabilities/demeter`` is on disk; for the
+  ``compose`` examples you also want
+  ``demeter.get_package_data("./demeter_data")`` to have run.
 * For LLM-enhanced mode (optional): an API key for OpenAI or a running
   Ollama instance.
 
 Scenario
 --------
 
-Your team is onboarding a new model (WaterShed) into the water resource
-pipeline. You need to configure its component definition, write task bindings,
-and eventually migrate the entire pipeline from Slurm to Kubernetes. The AI
-assistants automate tedious configuration tasks and provide expert guidance
-without requiring deep Scalable expertise.
+Your team has just cloned the
+`Demeter <https://github.com/JGCRI/demeter>`_ land-use / land-cover
+disaggregation model into ``capabilities/demeter`` and wants to wrap it as
+a Scalable component so a single GCAM run can be downscaled across many
+scenarios in parallel. You also need to (a) understand a failed Demeter
+run, (b) explain the execution plan to a stakeholder, (c) compose a
+multi-scenario workflow from a natural-language description, and (d) move
+the manifest from Slurm to Kubernetes for production. The AI assistants
+automate the tedious parts of all four tasks.
+
+The pipeline you'll build is the canonical one used everywhere else in
+this tutorial series:
+
+.. code-block:: text
+
+   prepare_demeter_config
+        │  fan-out, one .ini per GCAM scenario
+        ▼
+   run_demeter_scenario  ×  N
+        │
+        ▼
+   aggregate_demeter_outputs
 
 Step 1: Heuristic vs. LLM Modes
 ---------------------------------
@@ -71,51 +94,70 @@ Configure the backend:
    export SCALABLE_AI_MODEL=llama3
    export SCALABLE_AI_ENDPOINT=http://localhost:11434
 
-Step 2: Onboarding a New Component
-------------------------------------
+Step 2: Onboarding the Demeter Component
+------------------------------------------
 
 The ``init-component`` command analyzes a model directory and generates a
-component configuration:
+component configuration. Point it at the cloned Demeter repo:
 
 .. code-block:: bash
 
-   scalable init-component ./path/to/watershed --name watershed --no-ai
+   scalable init-component ./capabilities/demeter --name demeter --no-ai
 
 .. code-block:: text
 
-   Analyzing ./path/to/watershed...
+   Analyzing ./capabilities/demeter...
    Detected:
-     Language: R (via rpy2)
-     Dependencies: watershed, dplyr, tidyr
-     Entry point: ./run_watershed.R
-     Estimated resources: 6 CPUs, 50G memory
+     Language: Python (3.9+)
+     Dependencies: configobj, numpy, pandas, scipy, requests,
+                   gcamreader, xarray, netcdf4, matplotlib
+     Entry point: demeter.run_model(config_file=...)
+     Container: Dockerfile.scalable (python:3.11-slim)
+     Estimated resources: 4 CPUs, 16G memory
 
    Generated component configuration:
 
    components:
-     watershed:
-       image: ghcr.io/hydro-lab/watershed:latest
-       cpus: 6
-       memory: 50G
-       tags: [water, hydrology]
+     demeter:
+       image: ghcr.io/jgcri/demeter:2.0.1
+       runtime: apptainer
+       cpus: 4
+       memory: 16G
+       tags: [lulcc, downscaling, gcam]
+       mounts:
+         ./demeter_data: /data
        env:
-         R_LIBS_USER: /opt/R/library
+         DEMETER_DATA: /data
 
    Suggested task binding:
 
    tasks:
-     run_watershed:
-       component: watershed
+     run_demeter_scenario:
+       component: demeter
        cache: true
+       outputs:
+         output_dir: dir
 
-   Written to: ./watershed/scalable-component.yaml
+   Written to: ./capabilities/demeter/scalable-component.yaml
 
-**What the analyzer checks:**
+**What the analyzer checks (heuristic mode):**
 
-* Language detection (Python imports, R scripts, compiled binaries).
-* Dependency scanning (``requirements.txt``, ``DESCRIPTION``, ``Makefile``).
-* Resource estimation from file sizes and known model profiles.
-* Container image inference from Dockerfiles or registry naming conventions.
+* Language detection — ``setup.py`` and ``capabilities/demeter/demeter/_version.py``
+  identify this as a Python 3.9+ package.
+* Dependency scanning — ``requirements.txt`` is parsed verbatim.
+* Resource estimation — known Demeter profiles plus the input-data size
+  (``demeter_data/`` weighs in around several hundred MB) determine the
+  CPU/memory defaults.
+* Container image inference — when a ``Dockerfile`` or
+  ``Dockerfile.scalable`` is present, the analyzer suggests an image tag
+  matching the package version (``2.0.1``).
+
+The same workflow applies to non-Python models: a directory containing an
+R script with a ``DESCRIPTION`` file would produce ``Language: R (via
+rpy2)``, and a compiled binary like GridLAB-D would be flagged
+``Language: compiled`` with the system's ``Makefile`` parsed for
+dependencies. The Demeter repo just happens to be the convenient real
+example shipped with Scalable.
 
 Python API:
 
@@ -124,8 +166,8 @@ Python API:
    from scalable.ai import onboard_component
 
    result = onboard_component(
-       "./path/to/watershed",
-       name="watershed",
+       "./capabilities/demeter",
+       name="demeter",
        no_ai=True,
    )
 
@@ -136,7 +178,9 @@ Python API:
 Step 3: Diagnosing Run Failures
 ---------------------------------
 
-After a failed run, use the diagnostic assistant to identify root causes:
+After a failed run, use the diagnostic assistant to identify root causes.
+The example below comes from a 50-scenario Demeter ensemble where a
+fraction of scenarios failed:
 
 .. code-block:: bash
 
@@ -145,34 +189,40 @@ After a failed run, use the diagnostic assistant to identify root causes:
 .. code-block:: text
 
    ═══════════════════════════════════════════════════════════
-   Diagnosis: run-20260520T041500Z-energy-forecast-f8e2a1b3
+   Diagnosis: run-20260520T041500Z-demeter-lulcc-f8e2a1b3
    ═══════════════════════════════════════════════════════════
 
-   Status: failed (13 task failures)
+   Status: failed (13 task failures across 50 run_demeter_scenario tasks)
 
    Root Cause Analysis:
    ─────────────────────
    PRIMARY: Memory exhaustion (8 of 13 failures)
-     Pattern: Tasks processing scenarios with >500 grid cells exhaust
-     the 16G memory limit during the spatial interpolation step.
-     Evidence: All OOM failures occur in run_gcam tasks with
-     input_grid_cells > 500.
+     Pattern: Scenarios with spatial_resolution <= 0.1° exhaust the 16G
+     memory limit during the kernel-density convolution step inside
+     demeter.process.ProcessStep.
+     Evidence: All OOM failures occur on tasks where the projected-LU
+     CSV expands to > 500k grid cells.
 
-   SECONDARY: Network timeouts (3 of 13 failures)
-     Pattern: External data API (api.energy-data.org) returning 503
-     between 04:15-04:20 UTC.
-     Evidence: All timeout failures cluster within a 5-minute window.
+   SECONDARY: Missing input file (3 of 13 failures)
+     Pattern: ``IOError: constraints/soil_quality.csv not found``.
+     Evidence: All three failures share scenario-prefixed config paths
+     where the constraints directory was never copied into the run dir.
 
    TERTIARY: Serialization error (2 of 13 failures)
-     Pattern: Return value contains unpicklable threading.Lock object.
-     Evidence: TypeError in dill serialization.
+     Pattern: Demeter's ProcessStep returns a logger handle alongside the
+     output dataframe; the handle is unpicklable.
+     Evidence: ``TypeError`` in dill serialization at the
+     ``run_demeter_scenario`` return boundary.
 
    Recommendations:
    ─────────────────
-   1. Increase gcam component memory to 32G (or use overlay for
-      high-resolution scenarios).
-   2. Add retry logic with exponential backoff for external API calls.
-   3. Remove threading.Lock from return values — use result dict only.
+   1. Apply the ``k8s-fine-resolution`` overlay (``demeter.memory: 64G``)
+      for any scenario with ``spatial_resolution <= 0.1°``.
+   2. Add ``constraints/`` to the ``mounts:`` block for the demeter
+      component, or copy the file into ``demeter_data/`` before fan-out.
+   3. In ``run_demeter_scenario``, return only the output paths (already
+      done in ``docs/examples/workflow_demeter.py``) and let Demeter's own
+      logger close at the end of ``run_model``.
 
 Programmatic access:
 
@@ -199,7 +249,8 @@ Make execution plans understandable for non-technical stakeholders:
 .. code-block:: bash
 
    # Generate a plan
-   scalable plan ./scalable.yaml --target aws --dry-run --output plan.json
+   scalable plan ./docs/examples/scalable.demeter.yaml \
+       --target aws --dry-run --output plan.json
 
    # Explain it in plain language
    scalable explain plan.json
@@ -209,23 +260,27 @@ Make execution plans understandable for non-technical stakeholders:
    Plan Explanation
    ═════════════════
 
-   This plan will execute the "energy-forecast" project on AWS (Fargate)
+   This plan will execute the "demeter-lulcc" project on AWS (Fargate)
    in the us-east-1 region.
 
    What will happen:
-   1. A Dask cluster will be created with 10 workers running GCAM (4 vCPU,
-      16 GiB each) and 5 workers for post-processing (2 vCPU, 8 GiB each).
-   2. Workers auto-scale between 2 (minimum) and 20 (maximum) based on
-      task backlog.
-   3. Results will be cached to avoid recomputation on retry.
-   4. Outputs will be stored in s3://my-bucket/scalable-runs/.
+   1. A Dask cluster will be created with 1 preprocess worker (1 vCPU,
+      2 GiB), up to 10 demeter workers (4 vCPU, 16 GiB each), and
+      1 postprocess worker (2 vCPU, 8 GiB).
+   2. Workers auto-scale between 1 (minimum) and 10 (maximum) demeter
+      pods based on the scenario backlog.
+   3. ``run_demeter_scenario`` results are cached per scenario so reruns
+      skip already-completed scenarios.
+   4. Outputs land in s3://${ARTIFACT_STORAGE}/demeter-lulcc/.
 
-   Estimated cost: $4.82 (2.5 hours of Fargate compute + S3 storage)
+   Estimated cost: $4.82 (≈ 2.5 hours of Fargate compute + S3 storage
+   for 50 scenarios at 0.25° resolution)
 
    Risks:
-   • Network connectivity between scheduler and workers depends on VPC
-     routing. Verify subnets have NAT gateway access.
-   • Fargate cold-start adds 30-90s to first task execution.
+   • Demeter's NetCDF writes are not atomic; partial writes on worker
+     eviction will trigger a retry rather than corrupt downstream data.
+     The cache key includes the input checksum, so retries are safe.
+   • Fargate cold-start adds 30-90s to the first task on each worker.
 
 Python API:
 
@@ -242,13 +297,14 @@ Step 5: Composing Workflows from Natural Language
 ---------------------------------------------------
 
 The most powerful AI assistant — generate complete workflow configurations
-from descriptions:
+from descriptions. Here we ask it to compose the canonical Demeter
+pipeline:
 
 .. code-block:: bash
 
-   scalable compose "Run GridLAB-D power flow simulation for region A, \
-     then run WaterShed to model downstream water demand, \
-     then aggregate results by region and produce summary plots"
+   scalable compose "Run Demeter to downscale GCAM land allocations for \
+     a list of scenarios in parallel, then aggregate per-scenario NetCDF \
+     outputs into a summary table"
 
 .. code-block:: text
 
@@ -258,46 +314,53 @@ from descriptions:
    # workflow.py
    from scalable import ScalableSession, cacheable
 
-   @cacheable(return_type=dict, region=str)
-   def run_gridlabd_simulation(region: str) -> dict:
-       """Run GridLAB-D power flow simulation for the given region."""
-       # TODO: Implement GridLAB-D execution logic
-       return {"database_path": f"./output/gridlabd_{region}/"}
+   @cacheable(return_type=str, scenario=str, base_config=str, output_dir=str)
+   def prepare_demeter_config(scenario: str, base_config: str, output_dir: str) -> str:
+       """Materialize a Demeter .ini for one GCAM scenario."""
+       # TODO: clone the base config and override [PARAMS] scenario + output_dir
+       return f"{output_dir}/{scenario}/demeter_{scenario}.ini"
 
-   @cacheable(return_type=dict, gridlabd_output=str)
-   def run_watershed_model(gridlabd_output: str) -> dict:
-       """Model downstream water demand from energy output."""
-       # TODO: Implement WaterShed execution logic
-       return {"water_demand_path": f"./output/watershed/{gridlabd_output}"}
+   @cacheable(return_type=dict, config_file=str)
+   def run_demeter_scenario(config_file: str) -> dict:
+       """Invoke demeter.run_model for a single scenario."""
+       import demeter
+       demeter.run_model(config_file=config_file, write_outputs=True)
+       return {"scenario": config_file, "output_dir": str(...)}
 
-   @cacheable(return_type=dict, demand_path=str)
-   def aggregate_and_plot(demand_path: str) -> dict:
-       """Aggregate by region and produce summary plots."""
-       # TODO: Implement aggregation logic
-       return {"summary_path": "./output/summary/"}
+   @cacheable(return_type=dict, scenario_results=list)
+   def aggregate_demeter_outputs(scenario_results: list) -> dict:
+       """Collect per-scenario output paths into a single summary."""
+       # TODO: write a summary JSON / CSV
+       return {"summary_path": "./outputs/demeter/_summary/scenarios.json"}
 
    def main():
        session = ScalableSession.from_yaml("./scalable.yaml", target="local")
        client = session.start()
 
-       # Stage 1: GridLAB-D
-       gridlabd_result = client.submit(run_gridlabd_simulation, "region_A", tag="gridlabd").result()
+       scenarios = ["reference", "ssp1", "ssp2", "ssp5"]
 
-       # Stage 2: WaterShed modeling
-       watershed_result = client.submit(
-           run_watershed_model,
-           gridlabd_result["database_path"],
-           tag="watershed",
-       ).result()
+       config_futures = [
+           client.submit(prepare_demeter_config, s,
+                         "./demeter_data/example/config_gcam_reference/config.ini",
+                         "./outputs/demeter",
+                         tag="preprocess")
+           for s in scenarios
+       ]
+       config_files = client.gather(config_futures)
 
-       # Stage 3: Aggregation
-       final = client.submit(
-           aggregate_and_plot,
-           watershed_result["water_demand_path"],
+       scenario_futures = [
+           client.submit(run_demeter_scenario, cfg, tag="demeter")
+           for cfg in config_files
+       ]
+       scenario_results = client.gather(scenario_futures)
+
+       summary = client.submit(
+           aggregate_demeter_outputs,
+           scenario_results,
            tag="postprocess",
        ).result()
 
-       print(f"Pipeline complete: {final['summary_path']}")
+       print(f"Pipeline complete: {summary['summary_path']}")
        session.close()
 
    if __name__ == "__main__":
@@ -307,29 +370,36 @@ from descriptions:
    Suggested manifest additions:
 
    components:
-     gridlabd:
-       cpus: 8
-       memory: 32G
-       tags: [multi-sector-dynamics, energy]
-     watershed:
-       cpus: 6
-       memory: 50G
-       tags: [water, hydrology]
+     preprocess:
+       cpus: 1
+       memory: 2G
+       tags: [lulcc, config]
+     demeter:
+       image: ghcr.io/jgcri/demeter:2.0.1
+       cpus: 4
+       memory: 16G
+       tags: [lulcc, downscaling, gcam]
      postprocess:
        cpus: 2
        memory: 8G
-       tags: [analysis]
+       tags: [lulcc, aggregation]
 
    tasks:
-     run_gridlabd_simulation:
-       component: gridlabd
+     prepare_demeter_config:
+       component: preprocess
        cache: true
-     run_watershed_model:
-       component: watershed
+     run_demeter_scenario:
+       component: demeter
        cache: true
-     aggregate_and_plot:
+     aggregate_demeter_outputs:
        component: postprocess
        cache: true
+
+The generated workflow matches the hand-written reference at
+:download:`workflow_demeter.py </examples/workflow_demeter.py>` (see
+``docs/examples/workflow_demeter.py``) — heuristic mode hits this shape
+because Demeter ships with a clear ``run_model`` entry point and a
+predictable per-scenario fan-out.
 
 Python API for programmatic composition:
 
@@ -338,7 +408,8 @@ Python API for programmatic composition:
    from scalable.ai import compose_workflow
 
    result = compose_workflow(
-       "Run GridLAB-D for regions A-E, then WaterShed for each, then aggregate"
+       "Run Demeter for a list of GCAM scenarios in parallel and "
+       "aggregate the NetCDF outputs"
    )
 
    print(result.workflow_code)
@@ -348,11 +419,12 @@ Python API for programmatic composition:
 Step 6: Migrating Between Providers
 -------------------------------------
 
-Move your workflow from one provider to another:
+Move your Demeter pipeline from Slurm to Kubernetes:
 
 .. code-block:: bash
 
-   scalable migrate scalable.yaml --to-provider kubernetes
+   scalable migrate docs/examples/scalable.demeter.yaml \
+       --to-provider kubernetes
 
 .. code-block:: text
 
@@ -364,44 +436,56 @@ Move your workflow from one provider to another:
       - Remove: queue, account, walltime, interface
       - Add: namespace, image, adaptive
 
-   2. Components need container images:
-      - gcam: needs 'image' field (suggest: gcr.io/project/gcam:7.0)
-      - postprocess: needs 'image' field (suggest: gcr.io/project/postprocess:latest)
+   2. The demeter component already has an image
+      (ghcr.io/jgcri/demeter:2.0.1); no change needed.
+      preprocess and postprocess inherit the demeter image since they're
+      lightweight Python; no per-component image required.
 
-   3. Environment changes:
-      - Slurm module loads → container pre-installed
-      - File system mounts → PVC or GCS bucket
+   3. Environment / mount changes:
+      - Apptainer bind mount ``./demeter_data:/data`` → PVC mount
+        ``demeter-data-pvc:/data`` (or GCS bucket).
+      - DEMETER_DATA env var stays the same.
+      - Slurm walltime is replaced by pod ``activeDeadlineSeconds``.
 
    Generated manifest:
 
    targets:
      k8s:
        provider: kubernetes
-       namespace: energy-prod
-       image: gcr.io/my-project/energy-model:latest
+       namespace: demeter-prod
+       image: ghcr.io/jgcri/demeter:2.0.1
        adaptive:
          minimum: 2
          maximum: 20
 
    components:
-     gridlabd:
-       image: gcr.io/my-project/gridlabd:5.0
-       cpus: 8
-       memory: 32G
-       tags: [multi-sector-dynamics, energy]
-       env:
-         GRIDLABD_DATA: /data/gridlabd
-
-     postprocess:
-       image: gcr.io/my-project/postprocess:latest
+     demeter:
+       image: ghcr.io/jgcri/demeter:2.0.1
        cpus: 4
        memory: 16G
-       tags: [analysis]
+       tags: [lulcc, downscaling, gcam]
+       env:
+         DEMETER_DATA: /data
+       volume_mounts:
+         - name: demeter-data
+           mountPath: /data
+       volumes:
+         - name: demeter-data
+           persistentVolumeClaim:
+             claimName: demeter-data-pvc
+
+     postprocess:
+       cpus: 2
+       memory: 8G
+       tags: [lulcc, aggregation]
 
    Migration notes:
-   • Apptainer mounts must be converted to Kubernetes PVC mounts.
-   • Walltime is replaced by pod timeout annotations.
-   • Network interface (ib0) is irrelevant for Kubernetes — remove.
+   • Mount ``./demeter_data`` lives on the laptop / NFS scratch in the
+     Slurm version; on Kubernetes you must create ``demeter-data-pvc``
+     ahead of time (or switch to a GCS bucket via ``fsspec``).
+   • The HPC overlay (``demeter.memory: 64G``) is preserved so a single
+     k8s overlay (``k8s-fine-resolution``) can re-apply it for fine-
+     resolution scenarios.
 
 Python API:
 
@@ -410,7 +494,7 @@ Python API:
    from scalable.ai import migrate_manifest
 
    result = migrate_manifest(
-       "scalable.yaml",
+       "docs/examples/scalable.demeter.yaml",
        to_provider="kubernetes",
    )
 
@@ -421,15 +505,17 @@ Python API:
 Step 7: Integration into Development Workflow
 ----------------------------------------------
 
-Combine AI assistants into a smooth development loop:
+Combine AI assistants into a smooth development loop using the Demeter
+example:
 
 .. code-block:: bash
 
-   # 1. Onboard a new model
-   scalable init-component ./new-model --name new-model
+   # 1. Onboard the model from a fresh clone
+   scalable init-component ./capabilities/demeter --name demeter
 
-   # 2. Compose a workflow incorporating it
-   scalable compose "Run existing pipeline then feed results to new-model"
+   # 2. Compose the workflow that consumes the new component
+   scalable compose "Run Demeter for a list of GCAM scenarios then \
+     aggregate the NetCDF outputs"
 
    # 3. Validate the generated configuration
    scalable validate ./scalable.yaml
@@ -445,7 +531,7 @@ Combine AI assistants into a smooth development loop:
    scalable diagnose --latest
 
    # 7. When ready for production, migrate
-   scalable migrate scalable.yaml --to-provider kubernetes
+   scalable migrate ./scalable.yaml --to-provider kubernetes
 
 Step 8: Customizing AI Heuristics
 ----------------------------------
@@ -462,17 +548,17 @@ influence:
    )
 
    # Language detection
-   lang = detect_language("./path/to/model")
-   print(f"Detected: {lang}")  # "python", "r", "compiled"
+   lang = detect_language("./capabilities/demeter")
+   print(f"Detected: {lang}")  # "python"
 
    # Resource estimation from known model profiles
    resources = estimate_resources(
-       model_name="gcam",
-       input_size_mb=2048,
+       model_name="demeter",
+       input_size_mb=512,           # demeter_data/ from get_package_data
        num_scenarios=50,
    )
    print(f"Estimated: {resources}")
-   # {'cpus': 8, 'memory': '32G', 'walltime': '03:00:00'}
+   # {'cpus': 4, 'memory': '16G', 'walltime': '02:30:00'}
 
 The heuristics are deterministic — same input always produces same output.
 This makes them suitable for automated CI/CD pipelines where reproducibility
@@ -490,16 +576,20 @@ For richer, context-aware responses, enable an LLM backend:
    export OPENAI_API_KEY=sk-...
 
    # Now compose generates more detailed, context-aware workflows
-   scalable compose "Build a multi-model ensemble that runs GridLAB-D, \
-     WaterShed, and LandUseModel in parallel, compares their resource \
-     projections, and produces a weighted average based on historical skill scores"
+   scalable compose "Run Demeter for the SSP1-5 scenarios in parallel, \
+     then run the LandCoverPlotter post-processor against each output \
+     directory, then build a single multi-page PDF comparing the SSPs"
 
 LLM-enhanced mode adds:
 
 * More detailed code comments and documentation.
-* Context-aware parameter suggestions based on model documentation.
-* Richer error explanations with links to relevant resources.
-* More creative workflow architectures for complex descriptions.
+* Context-aware parameter suggestions based on Demeter's docstrings (the
+  LLM reads the README + module docstrings via the ``--include-docs``
+  flag).
+* Richer error explanations, including links to the Demeter issue tracker
+  for known failure modes.
+* More creative workflow architectures for complex descriptions like the
+  multi-SSP example above.
 
 **Important:** LLM output is non-deterministic. For reproducible pipelines,
 always use ``--no-ai`` (heuristic mode) in CI/CD.
@@ -515,7 +605,9 @@ Always validate AI-generated configurations before running:
    from scalable import ScalableSession
 
    # Generate workflow
-   result = compose_workflow("Run GridLAB-D for all regions then aggregate")
+   result = compose_workflow(
+       "Run Demeter for the SSP1-5 scenarios then aggregate"
+   )
 
    # Write generated manifest additions
    # (merge with your existing scalable.yaml)
@@ -538,10 +630,17 @@ Troubleshooting
 **"ImportError: jinja2 not installed"**
   Install the AI extra: ``pip install scalable[ai]``.
 
-**AI assistant gives unhelpful generic responses**
-  In heuristic mode, the assistant relies on pattern matching. Provide more
-  specific input — e.g., a directory with actual code rather than an empty
-  scaffold.
+**``init-component`` reports "Language: unknown" for Demeter**
+  Make sure you point it at the package root
+  (``./capabilities/demeter``), not at ``./capabilities/demeter/demeter``.
+  The analyzer relies on ``setup.py`` and ``requirements.txt`` at the
+  top level.
+
+**``compose`` generates ``run_demeter_scenario`` but doesn't import demeter**
+  Heuristic mode emits ``# TODO: import demeter`` in the function body.
+  Replace with ``import demeter; demeter.run_model(config_file=...)`` —
+  see :download:`workflow_demeter.py </examples/workflow_demeter.py>` for the canonical
+  body.
 
 **LLM mode is slow**
   LLM API calls typically take 5–30 seconds. For quick iteration, use
@@ -552,23 +651,22 @@ Troubleshooting
   Set your API key: ``export OPENAI_API_KEY=sk-...``. The error is raised
   at call time, not import time.
 
-**Generated workflow has TODO placeholders**
-  The AI generates a skeleton with ``# TODO`` markers where domain-specific
-  logic belongs. Fill in the function bodies with your actual model execution
-  code.
-
 **Migration suggests incompatible changes**
-  Migration is advisory — it shows what needs to change but cannot verify that
-  cloud infrastructure exists. Always validate the migrated manifest and test
-  with ``--dry-run`` before production deployment.
+  Migration is advisory — it shows what needs to change but cannot verify
+  that cloud infrastructure exists. Always validate the migrated manifest
+  and test with ``--dry-run`` before production deployment.
 
 Next Steps
 ----------
 
-* :ref:`tutorial_getting_started` — If you're new, start from the beginning
-  for full context.
-* :ref:`tutorial_manifest_system` — Deep-dive into the manifest schema that
-  AI assistants generate.
-* :ref:`tutorial_kubernetes` — Deploy AI-generated Kubernetes configurations.
+* :ref:`tutorial_demeter_setup` — One-time setup (clone, install,
+  ``demeter.get_package_data``, optional Docker image build) for the
+  examples in this tutorial.
+* :ref:`tutorial_getting_started` — If you're new, start from the
+  beginning for full context.
+* :ref:`tutorial_manifest_system` — Deep-dive into the manifest schema
+  that AI assistants generate.
+* :ref:`tutorial_kubernetes` — Deploy AI-generated Kubernetes
+  configurations.
 * :ref:`tutorial_ml_advanced` — Combine AI composition with ML-driven
   resource optimization.

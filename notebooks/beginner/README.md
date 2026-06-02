@@ -25,7 +25,7 @@ The advanced notebooks (in `../advanced/`) assume familiarity with distributed c
 | 6 | [Telemetry](06_telemetry.ipynb) | Observability | Structured logging, JSONL, metrics |
 | 7 | [Error Handling](07_error_handling.ipynb) | Resilience | Fault tolerance, retries, idempotency |
 | 8 | [Kubernetes](08_kubernetes.ipynb) | Orchestration | Pods, operators, namespaces |
-| 9 | [ML & Emulation](09_ml_emulation.ipynb) | Intelligence | Surrogate models, uncertainty, active learning |
+| 9 | [ML Optimization](09_ml_emulation.ipynb) | Intelligence | LearnedAdvisor, confidence, adaptive scaling |
 | 10 | [AI Composition](10_ai_composition.ipynb) | AI Assistants | LLMs, heuristics, code generation |
 
 ## Quick Start

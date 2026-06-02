@@ -144,7 +144,7 @@ Key Concepts Explained
    Think of namespaces like departments in a building:
 
    * ``team-energy`` namespace — your team's pods
-   * ``team-hydrology`` namespace — another team's pods
+   * ``team-water`` namespace — another team's pods
    * ``system`` namespace — cluster infrastructure
 
    Resources in one namespace can't accidentally interfere with another.
@@ -267,7 +267,7 @@ Step 2: Configuring the Kubernetes Provider
      k8s:
        provider: kubernetes
        namespace: team-energy
-       image: ghcr.io/my-org/energy-model:latest
+       image: ghcr.io/my-org/demeter:2.0.1
        adaptive:
          minimum: 2
          maximum: 20
@@ -285,7 +285,7 @@ Step 2: Configuring the Kubernetes Provider
    Deploy into this Kubernetes namespace. Must exist and you must have
    permissions to create pods there.
 
-``image: ghcr.io/my-org/energy-model:latest``
+``image: ghcr.io/my-org/demeter:2.0.1``
    Container image for worker pods. Must contain your code, Python, and all
    dependencies (including Scalable itself).
 
@@ -395,10 +395,10 @@ Build and push:
 .. code-block:: bash
 
    # Build the image
-   docker build -t ghcr.io/my-org/energy-model:latest .
+   docker build -t ghcr.io/my-org/demeter:2.0.1 .
 
    # Push to registry (GitHub Container Registry in this example)
-   docker push ghcr.io/my-org/energy-model:latest
+   docker push ghcr.io/my-org/demeter:2.0.1
 
 .. admonition:: 💡 Key Concept: Image Pull Policy
    :class: tip

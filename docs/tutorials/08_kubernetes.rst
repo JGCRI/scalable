@@ -70,14 +70,14 @@ Step 2: Configure the Kubernetes Target
    # scalable.yaml
    version: 1
    project:
-     name: energy-forecast-k8s
+     name: demeter-lulcc-k8s
      default_storage: gs://${GCS_BUCKET}/scalable-runs/
 
    targets:
      k8s-dev:
        provider: kubernetes
-       namespace: energy-dev
-       image: gcr.io/${GCP_PROJECT}/energy-model:${IMAGE_TAG:-latest}
+       namespace: demeter-dev
+       image: gcr.io/${GCP_PROJECT}/demeter:${IMAGE_TAG:-2.0.1}
        adaptive:
          minimum: 1
          maximum: 5
@@ -85,21 +85,21 @@ Step 2: Configure the Kubernetes Target
 
      k8s-prod:
        provider: kubernetes
-       namespace: energy-prod
-       image: gcr.io/${GCP_PROJECT}/energy-model:${IMAGE_TAG}
+       namespace: demeter-prod
+       image: gcr.io/${GCP_PROJECT}/demeter:${IMAGE_TAG}
        adaptive:
          minimum: 4
          maximum: 40
        overlay: k8s-prod-resources
 
    components:
-     gridlabd:
-       image: gcr.io/${GCP_PROJECT}/gridlabd:5.0
+     demeter:
+       image: gcr.io/${GCP_PROJECT}/demeter:2.0.1
        cpus: 8
        memory: 32G
-       tags: [multi-sector-dynamics, energy]
+       tags: [lulcc, downscaling, gcam]
        env:
-         GRIDLABD_DATA: /data/gridlabd
+         DEMETER_DATA: /data
 
      postprocess:
        image: gcr.io/${GCP_PROJECT}/postprocess:latest
@@ -108,8 +108,8 @@ Step 2: Configure the Kubernetes Target
        tags: [analysis]
 
    tasks:
-     run_gcam:
-       component: gcam
+     run_demeter_scenario:
+       component: demeter
        cache: true
        outputs:
          database: dir
@@ -121,7 +121,7 @@ Step 2: Configure the Kubernetes Target
    overlays:
      k8s-dev-resources:
        components:
-         gcam:
+         demeter:
            cpus: 2
            memory: 8G
          postprocess:
@@ -130,7 +130,7 @@ Step 2: Configure the Kubernetes Target
 
      k8s-prod-resources:
        components:
-         gcam:
+         demeter:
            cpus: 16
            memory: 64G
          postprocess:
@@ -145,12 +145,12 @@ Create isolated namespaces for development and production:
 .. code-block:: bash
 
    # Development namespace
-   kubectl create namespace energy-dev
-   kubectl label namespace energy-dev team=energy env=dev
+   kubectl create namespace demeter-dev
+   kubectl label namespace demeter-dev team=energy env=dev
 
    # Production namespace
-   kubectl create namespace energy-prod
-   kubectl label namespace energy-prod team=energy env=prod
+   kubectl create namespace demeter-prod
+   kubectl label namespace demeter-prod team=energy env=prod
 
 Apply resource quotas to prevent runaway usage:
 
@@ -160,8 +160,8 @@ Apply resource quotas to prevent runaway usage:
    apiVersion: v1
    kind: ResourceQuota
    metadata:
-     name: energy-forecast-quota
-     namespace: energy-prod
+     name: demeter-lulcc-quota
+     namespace: demeter-prod
    spec:
      hard:
        requests.cpu: "160"
@@ -186,14 +186,14 @@ If your container registry requires authentication:
      --docker-server=gcr.io \
      --docker-username=_json_key \
      --docker-password="$(cat service-account-key.json)" \
-     --namespace energy-prod
+     --namespace demeter-prod
 
    # For ECR (AWS Elastic Container Registry)
    kubectl create secret docker-registry ecr-secret \
      --docker-server=123456789.dkr.ecr.us-east-1.amazonaws.com \
      --docker-username=AWS \
      --docker-password="$(aws ecr get-login-password)" \
-     --namespace energy-prod
+     --namespace demeter-prod
 
 The Kubernetes provider automatically attaches these secrets to worker pods
 when the image URI matches the registry.
@@ -204,7 +204,7 @@ Step 5: Run a Development Workflow
 .. code-block:: bash
 
    export GCP_PROJECT=my-gcp-project
-   export GCS_BUCKET=energy-artifacts
+   export GCS_BUCKET=demeter-artifacts
    export IMAGE_TAG=dev-$(git rev-parse --short HEAD)
 
    # Validate
@@ -216,9 +216,9 @@ Step 5: Run a Development Workflow
 .. code-block:: text
 
    Plan created for target 'k8s-dev' (provider: kubernetes)
-   Namespace: energy-dev
+   Namespace: demeter-dev
    Workers:
-     gcam: 2 pods (2 cpu, 8G memory)
+     demeter: 2 pods (2 cpu, 8G memory)
      postprocess: 1 pod (1 cpu, 4G memory)
    Adaptive: min=1, max=5
 
@@ -233,7 +233,7 @@ Run the workflow:
    client = session.start(plan)
 
    # Submit tasks — they run in Kubernetes pods
-   futures = [client.submit(run_gcam, s, tag="gcam") for s in range(5)]
+   futures = [client.submit(run_demeter_scenario, s, tag="demeter") for s in range(5)]
    results = client.gather(futures)
 
    session.close()
@@ -241,7 +241,7 @@ Run the workflow:
 **What happens under the hood:**
 
 1. The :class:`~scalable.providers.kubernetes.KubernetesProvider` creates a
-   ``DaskCluster`` custom resource in the ``energy-dev`` namespace.
+   ``DaskCluster`` custom resource in the ``demeter-dev`` namespace.
 2. The Dask Kubernetes Operator provisions scheduler and worker pods.
 3. Worker pods are labeled with component tags for affinity scheduling.
 4. The adaptive scaler monitors task backlog and scales pods up/down within
@@ -257,25 +257,25 @@ Watch Kubernetes events in real-time:
 .. code-block:: bash
 
    # Watch pods in the namespace
-   kubectl get pods -n energy-dev -w
+   kubectl get pods -n demeter-dev -w
 
 .. code-block:: text
 
    NAME                                READY   STATUS    RESTARTS   AGE
-   dask-scheduler-energy-dev-0         1/1     Running   0          30s
-   dask-worker-gridlabd-0              1/1     Running   0          25s
-   dask-worker-gridlabd-1              1/1     Running   0          25s
+   dask-scheduler-demeter-dev-0         1/1     Running   0          30s
+   dask-worker-demeter-0              1/1     Running   0          25s
+   dask-worker-demeter-1              1/1     Running   0          25s
    dask-worker-postprocess-0           1/1     Running   0          25s
 
    # Scale-up event
-   dask-worker-gridlabd-2              0/1     Pending   0          0s
-   dask-worker-gridlabd-2              1/1     Running   0          15s
+   dask-worker-demeter-2              0/1     Pending   0          0s
+   dask-worker-demeter-2              1/1     Running   0          15s
 
 Check the Dask dashboard (port-forward the scheduler):
 
 .. code-block:: bash
 
-   kubectl port-forward -n energy-dev svc/dask-scheduler-energy-dev 8787:8787
+   kubectl port-forward -n demeter-dev svc/dask-scheduler-demeter-dev 8787:8787
    # Open http://localhost:8787 in your browser
 
 Step 7: Production Deployment
@@ -300,7 +300,7 @@ simultaneously:
    kind: PodDisruptionBudget
    metadata:
      name: dask-workers-pdb
-     namespace: energy-prod
+     namespace: demeter-prod
    spec:
      minAvailable: "50%"
      selector:
@@ -319,7 +319,7 @@ jobs:
    apiVersion: scheduling.k8s.io/v1
    kind: PriorityClass
    metadata:
-     name: energy-production
+     name: demeter-production
    value: 1000
    globalDefault: false
    description: "Priority for production energy forecasting runs"
@@ -338,7 +338,7 @@ as ``KilledWorker`` exceptions:
    session = ScalableSession.from_yaml("./scalable.yaml", target="k8s-prod")
    client = session.start()
 
-   futures = [client.submit(run_gcam, s, tag="gcam") for s in range(200)]
+   futures = [client.submit(run_demeter_scenario, s, tag="demeter") for s in range(200)]
 
    results = []
    retry_queue = []
@@ -358,7 +358,7 @@ as ``KilledWorker`` exceptions:
    if retry_queue:
        print(f"Retrying {len(retry_queue)} evicted tasks...")
        retry_futures = [
-           client.submit(run_gcam, s, tag="gcam") for s in retry_queue
+           client.submit(run_demeter_scenario, s, tag="demeter") for s in retry_queue
        ]
        retry_results = client.gather(retry_futures)
        results.extend(retry_results)
@@ -423,8 +423,8 @@ For local Kubernetes development without a cloud cluster:
    helm install dask-operator dask/dask-kubernetes-operator
 
    # Build and load image locally
-   docker build -t energy-model:local .
-   minikube image load energy-model:local
+   docker build -t demeter:local -f capabilities/demeter/Dockerfile.scalable capabilities/demeter
+   minikube image load demeter:local
 
    # Use local image in manifest
    export IMAGE_TAG=local

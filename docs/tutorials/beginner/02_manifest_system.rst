@@ -224,7 +224,7 @@ Step 2: The Project Block
 .. code-block:: yaml
 
    project:
-     name: energy-forecast
+     name: demeter-lulcc
      default_storage: ./outputs
      local_cache: ./cache
 
@@ -233,7 +233,7 @@ Step 2: The Project Block
 ``name``
    A human-readable identifier for your project. It appears in:
 
-   * Telemetry run IDs (e.g., ``run-20260520T...-energy-forecast-a1b2c3d4``)
+   * Telemetry run IDs (e.g., ``run-20260520T...-demeter-lulcc-a1b2c3d4``)
    * Log messages
    * Artifact storage paths
 
@@ -281,7 +281,7 @@ Targets answer the question: **"Where does my code run?"**
        instance_type: m5.xlarge
        worker_cpu: 4096
        worker_mem: 16384
-       image: 123456789.dkr.ecr.us-east-1.amazonaws.com/energy-model:latest
+       image: 123456789.dkr.ecr.us-east-1.amazonaws.com/demeter:2.0.1
        adaptive:
          minimum: 1
          maximum: 10
@@ -338,17 +338,17 @@ Components define how much computational resources each piece of work needs:
 .. code-block:: yaml
 
    components:
-     gridlabd:
-       image: ghcr.io/gridlab-d/gridlabd:5.0
+     demeter:
+       image: ghcr.io/jgcri/demeter:2.0.1
        runtime: apptainer
        cpus: 8
        memory: 32G
        mounts:
-         /data/gridlabd: /gridlabd-core
+         ./demeter_data: /data
          /shared/outputs: /outputs
        env:
-         GRIDLABD_DATA: /gridlabd-core/data
-       tags: [multi-sector-dynamics, energy]
+         DEMETER_DATA: /data
+       tags: [lulcc, downscaling, gcam]
 
      postprocess:
        cpus: 2
@@ -401,20 +401,19 @@ Tasks connect your Python functions to resource profiles:
 .. code-block:: yaml
 
    tasks:
-     run_gridlabd:
-       component: gridlabd
-
-     aggregate_demand:
+     run_demeter_scenario:
+       component: demeter
+     aggregate_demeter_outputs:
        component: postprocess
 
 When you write Python code like:
 
 .. code-block:: python
 
-   client.submit(my_function, args, tag="gridlabd")
+   client.submit(my_function, args, tag="demeter")
 
-Scalable looks up the ``run_gridlabd`` task, finds it uses the ``gridlabd``
-component, and schedules it on a worker with 8 CPUs and 32G memory.
+Scalable looks up the ``run_demeter_scenario`` task, finds it uses the ``demeter``
+component, and schedules it on a worker with 4 CPUs and 16G memory.
 
 .. admonition:: 💡 Key Concept: Binding
    :class: tip
@@ -436,7 +435,7 @@ Manifests support ``${VAR}`` syntax for environment variables:
 .. code-block:: yaml
 
    project:
-     name: energy-model
+     name: demeter-lulcc
      default_storage: s3://${S3_BUCKET}/scalable-runs/
 
    targets:
@@ -485,7 +484,7 @@ Step 7: Overlays — Environment-Specific Customization
          hpc:
            max_workers: 64
        components:
-         gridlabd:
+         demeter:
            memory: 64G
 
      ci:
@@ -493,7 +492,7 @@ Step 7: Overlays — Environment-Specific Customization
          local:
            max_workers: 1
        components:
-         gridlabd:
+         demeter:
            memory: 2G
            cpus: 1
 
@@ -510,8 +509,8 @@ in the overlay are changed; everything else stays the same.
    :class: tip
 
    **Deep merge** means overlays are applied recursively. If your overlay
-   specifies ``components.gridlabd.memory: 64G``, it only changes that one
-   field — all other ``gridlabd`` settings (``cpus``, ``image``, ``mounts``)
+   specifies ``components.demeter.memory: 64G``, it only changes that one
+   field — all other ``demeter`` settings (``cpus``, ``image``, ``mounts``)
    remain as defined in the base manifest.
 
    This is different from a **shallow merge** where replacing any key in a

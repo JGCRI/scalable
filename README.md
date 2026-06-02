@@ -24,7 +24,6 @@ Scalable is a Python framework for orchestrating containerized, distributed work
   - [Telemetry and Reports](#telemetry-and-reports)
   - [Resource Advising](#resource-advising)
   - [ML Optimization](#ml-optimization)
-  - [Model Emulation](#model-emulation)
   - [AI Assistants](#ai-assistants)
   - [Cloud and Kubernetes](#cloud-and-kubernetes)
   - [Artifact Storage](#artifact-storage)
@@ -120,11 +119,11 @@ pip install scalable[cloud]
 # Kubernetes provider (Dask Kubernetes Operator)
 pip install scalable[kubernetes]
 
-# ML optimization and emulation (LearnedAdvisor, AdaptiveScaler, emulators)
+# ML optimization (LearnedAdvisor, AdaptiveScaler)
 pip install scalable[ml]
 
 # All optional dependencies
-pip install scalable[ai,cloud,kubernetes,ml]
+pip install scalable[all]
 ```
 
 If your shell cannot find installed scripts (for example, `scalable_bootstrap`), add the relevant scripts directory to `PATH`.
@@ -372,34 +371,6 @@ CLI access:
 scalable advise --task run_gcam --model-type gradient_boosting --format json
 ```
 
-### Model Emulation
-
-The emulation subsystem (`scalable[ml]`) provides uncertainty-aware surrogate
-model dispatch for expensive scientific functions:
-
-```python
-from scalable import emulatable, EmulatorRegistry, EmulatorDispatch
-
-@emulatable(
-    inputs=["temperature", "precipitation"],
-    outputs=["yield"],
-    domain_bounds={"temperature": (250, 350), "precipitation": (0, 5000)},
-    confidence_threshold=0.9,
-)
-def run_crop_model(temperature, precipitation):
-    # Expensive model execution
-    ...
-
-# Register and manage trained emulators
-registry = EmulatorRegistry(".scalable/emulators")
-dispatch = EmulatorDispatch(registry, confidence_threshold=0.9)
-
-# Confidence-gated routing: uses emulator when confident, falls back to full model
-result = dispatch.predict("run_crop_model", inputs={"temperature": 300, "precipitation": 1200})
-print(result.source)       # "emulator" or "full_model"
-print(result.confidence)
-```
-
 ### AI Assistants
 
 AI assistants help with onboarding, diagnostics, workflow generation, and
@@ -630,9 +601,6 @@ Override `AI_API_KEY` for individual providers when using multiple services:
 | `SCALABLE_DEFAULT_STORAGE` | *(unset)* | Default artifact storage URI |
 | `SCALABLE_ML` | `1` | Enable ML features |
 | `SCALABLE_ML_CACHE_DIR` | `.scalable/models` | ML model cache directory |
-| `SCALABLE_EMULATION` | `0` | Enable model emulation |
-| `SCALABLE_EMULATOR_DIR` | `.scalable/emulators` | Emulator registry directory |
-| `SCALABLE_EMULATION_CONFIDENCE` | `0.9` | Emulation confidence threshold |
 
 ### Advanced AI Overrides
 

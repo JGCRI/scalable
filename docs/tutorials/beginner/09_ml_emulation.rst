@@ -10,13 +10,12 @@ The Big Picture
 After running your workflow many times, you've accumulated telemetry data
 showing how tasks perform: which scenarios are fast, which are slow, how much
 memory different inputs require. What if a computer could learn these patterns
-and predict optimal resource allocations? Or even replace expensive computations
-with fast approximations?
+and predict optimal resource allocations automatically?
 
 This tutorial introduces **machine learning** concepts in the context of
 workflow optimization: using past experience to make smarter decisions about
-resource allocation and replacing expensive simulations with fast surrogate
-models.
+how many workers to start, how much memory to request, and when to scale up
+or down.
 
 What You Will Learn
 --------------------
@@ -26,10 +25,8 @@ By the end of this tutorial you will:
 * Understand what machine learning is at a high level.
 * Know the difference between training and inference.
 * Understand how Scalable's LearnedAdvisor predicts resource needs.
-* Know what a surrogate model (emulator) is and why it's useful.
-* Understand uncertainty and confidence thresholds.
-* Know what active learning is and how it improves emulators.
-* Use the ``@emulatable`` decorator to mark functions for emulation.
+* Understand cross-validation and why it matters.
+* Use the AdaptiveScaler for real-time scaling decisions backed by ML.
 
 Prerequisites
 --------------
@@ -122,7 +119,7 @@ Key Concepts Explained
    .. code-block:: text
 
       Model: features → prediction
-      Example: [task="gridlabd", nodes=1200, history_avg=45s] → memory=12GB
+      Example: [task="demeter", scenarios=50, history_avg=45s] → memory=12GB
 
    Think of a model as a function that was "written" by the training process
    rather than by a human programmer. The model doesn't understand what it's
@@ -138,73 +135,22 @@ Key Concepts Explained
    Scalable uses gradient boosting and random forests — they work well for
    tabular data (like telemetry metrics) without much tuning.
 
-.. admonition:: 💡 Key Concept: Surrogate Model / Emulator
+.. admonition:: 💡 Key Concept: Confidence
    :class: tip
 
-   A **surrogate model** (also called an **emulator**) is a fast
-   approximation of an expensive computation.
-
-   **Real-world analogy:**
-
-   * Full model = weather simulation (supercomputer, hours of computation)
-   * Surrogate = weather forecast model (quick approximation based on patterns)
-
-   **In scientific computing:**
-
-   * Full model: Run GridLAB-D simulation (5 minutes per scenario)
-   * Surrogate: ML model trained on past GridLAB-D outputs (0.01 seconds)
-
-   **When to use surrogates:**
-
-   * Exploring parameter space (try 10,000 configurations quickly)
-   * Preliminary analysis (get approximate results fast)
-   * Optimization (surrogate guides search, full model validates)
-
-   **When NOT to use surrogates:**
-
-   * Final publication-quality results (use the full model)
-   * Inputs far outside training range (surrogate may be unreliable)
-   * When exact answers are required (surrogates are approximations)
-
-.. admonition:: 💡 Key Concept: Uncertainty
-   :class: tip
-
-   **Uncertainty** quantifies how confident a model is in its prediction.
+   **Confidence** quantifies how sure a model is about a prediction.
 
    .. code-block:: text
 
-      Model prediction: memory = 12GB ± 3GB (68% confidence)
+      Model prediction: memory = 12GB (confidence: 0.87)
 
-   This means:
+   * High confidence → trust the prediction, use it directly
+   * Low confidence → fall back to a safer default (the rule-based advisor)
 
-   * Best estimate: 12GB
-   * Likely range: 9–15GB
-   * The model isn't perfectly certain
-
-   **Why uncertainty matters:**
-
-   * High confidence (tight range) → trust the prediction, use the surrogate
-   * Low confidence (wide range) → don't trust it, use the full model instead
-
-   Scalable uses uncertainty to make **routing decisions**: if the emulator
-   is confident, use the fast approximation. If not, fall back to the
-   expensive full computation.
-
-.. admonition:: 💡 Key Concept: Active Learning
-   :class: tip
-
-   **Active learning** is a strategy where the model intelligently chooses
-   which new data points to learn from (rather than passively waiting for
-   random data).
-
-   **Analogy:** Imagine studying for an exam. Active learning means focusing
-   on topics you're weakest in (maximum learning benefit) rather than
-   re-studying topics you already know well.
-
-   **In Scalable:** The active learner identifies input scenarios where the
-   emulator is most uncertain and requests full-model runs for those specific
-   scenarios. This improves the emulator's accuracy with minimal expensive
-   computation.
+   Scalable uses confidence to decide whether to apply the ML recommendation
+   or fall back to deterministic statistics. You never have to choose
+   manually — the system picks whichever is more reliable for the current
+   situation.
 
 .. admonition:: 💡 Key Concept: Cross-Validation
    :class: tip
@@ -302,147 +248,39 @@ The AdaptiveScaler uses ML predictions to decide scaling in real-time:
    latency because workers are already ready when tasks arrive.
 
 
-Step 4: Model Emulation with @emulatable
--------------------------------------------
-
-The ``@emulatable`` decorator marks functions that can be approximated:
-
-.. code-block:: python
-
-   from scalable import emulatable
-
-   @emulatable(
-       inputs={"scenario_id": int, "num_nodes": int},
-       outputs={"demand_mwh": float, "peak_load": float},
-       confidence_threshold=0.9,   # Only use emulator if 90%+ confident
-   )
-   def run_gridlabd(scenario_id: int, num_nodes: int) -> dict:
-       """Full GridLAB-D simulation — takes 5 minutes."""
-       # ... expensive computation ...
-       return {"demand_mwh": result, "peak_load": peak}
-
-.. admonition:: What the decorator does
-   :class: note
-
-   When you call ``run_gridlabd(42, 1200)``:
-
-   1. Check: is there a trained emulator for this function?
-   2. If yes: ask the emulator for a prediction + uncertainty estimate
-   3. If confidence ≥ 0.9 (threshold): return the fast prediction (~0.01s)
-   4. If confidence < 0.9: run the full function (5 minutes) and record
-      the result for future training
-
-   This is **confidence-gated routing** — the system automatically decides
-   whether to use the fast path or slow path based on how trustworthy the
-   approximation is.
-
-
-Step 5: Training an Emulator
--------------------------------
-
-.. code-block:: python
-
-   from scalable import EmulatorRegistry
-
-   # Create a registry (manages trained emulators)
-   registry = EmulatorRegistry(path="./.scalable/emulators")
-
-   # Train an emulator from historical results
-   registry.train(
-       function_name="run_gridlabd",
-       training_data=historical_results,   # Past function outputs
-       model_type="gradient_boosting",
-   )
-
-   # The emulator is now available for @emulatable routing
-   emulator = registry.get("run_gridlabd")
-   prediction = emulator.predict({"scenario_id": 42, "num_nodes": 1200})
-   print(prediction)
-   # {'demand_mwh': 4521.3, 'peak_load': 892.1, 'confidence': 0.94}
-
-.. admonition:: Under the Hood: How emulators learn
-   :class: hint
-
-   1. **Collect training data:** Every time the full model runs, the
-      input/output pair is recorded
-   2. **Train the model:** A gradient boosting model learns the relationship
-      between inputs (scenario_id, num_nodes) and outputs (demand_mwh,
-      peak_load)
-   3. **Estimate uncertainty:** The model also estimates how uncertain it is
-      (using the spread across individual trees in the forest)
-   4. **Deploy:** The trained emulator is saved and used for future calls
-
-
-Step 6: Active Learning — Getting Smarter Over Time
-------------------------------------------------------
-
-.. code-block:: python
-
-   from scalable import ActiveLearner
-
-   learner = ActiveLearner(
-       emulator=registry.get("run_gridlabd"),
-       acquisition_strategy="maximum_uncertainty",
-   )
-
-   # Ask: which scenarios should I run the full model on?
-   suggestions = learner.suggest(n=5, candidate_pool=all_scenarios)
-   print(suggestions)
-   # [scenario_47, scenario_892, scenario_13, ...]
-   # These are the scenarios where the emulator is LEAST confident
-
-.. admonition:: Why active learning is efficient
-   :class: note
-
-   Without active learning: run all 1000 scenarios with the full model
-   (expensive!)
-
-   With active learning:
-
-   1. Run 100 scenarios with full model (training set)
-   2. Train emulator
-   3. Ask "where are you least confident?" → get 10 suggestions
-   4. Run those 10 with full model
-   5. Retrain emulator (now better!)
-   6. Repeat until confidence is high everywhere
-
-   Result: ~150 full model runs instead of 1000, with similar accuracy.
-
-
-Step 7: Putting It All Together
+Step 4: Putting It All Together
 ---------------------------------
 
-A workflow using ML optimization and emulation:
+A workflow using ML-informed advising and adaptive scaling:
 
 .. code-block:: python
 
    from scalable import (
-       ScalableSession, LearnedAdvisor, EmulatorRegistry, emulatable
+       ScalableSession, LearnedAdvisor, AdaptiveScaler
    )
 
    # 1. ML-informed resource allocation
    advisor = LearnedAdvisor.from_history("./.scalable/runs")
-   recommendation = advisor.recommend(task="run_gridlabd")
+   recommendation = advisor.recommend(task="run_demeter_scenario")
+   print(f"Recommended: {recommendation.resources} (confidence={recommendation.confidence})")
 
-   # 2. Emulation-capable function
-   @emulatable(
-       inputs={"scenario_id": int},
-       outputs={"demand_mwh": float},
-       confidence_threshold=0.9,
+   # 2. Adaptive scaler driven by the ML advisor
+   scaler = AdaptiveScaler(
+       advisor=advisor,
+       min_workers={"demeter": 2},
+       max_workers={"demeter": 20},
    )
-   def run_gridlabd(scenario_id: int) -> dict:
-       # Full simulation (expensive)
-       ...
 
    # 3. Run with ML-optimized resources
    session = ScalableSession.from_yaml("./scalable.yaml", target="local")
+   client = session.start()
 
-   futures = [client.submit(run_gridlabd, i, tag="gridlabd")
+   futures = [client.submit(run_demeter_scenario, i, tag="demeter")
               for i in range(100)]
    results = client.gather(futures)
 
-   # Some calls used the emulator (fast), others ran the full model
-   # Telemetry records which path each call took
+   # The advisor informs initial sizing; the scaler adjusts in real time
+   # Telemetry records every scaling decision and its reasoning
 
 
 Common Questions
@@ -468,23 +306,18 @@ Rule of thumb:
 More data = better predictions. The system falls back to the rule-based
 advisor when insufficient data exists.
 
-**Q: Can the emulator give wrong answers?**
+**Q: When should I retrain the advisor?**
 
-Yes! Emulators are approximations. That's why the confidence threshold exists.
-At 0.9 confidence, the emulator is only used when it's very sure. For
-critical results, always validate with the full model.
+Retrain after significant changes — new task types, new hardware, or large
+shifts in input characteristics. ``LearnedAdvisor.from_history()`` simply
+re-reads the telemetry directory, so retraining is just calling that function
+again.
 
-**Q: What if my function's behavior changes?**
+**Q: What if the ML model gives a bad recommendation?**
 
-Retrain the emulator with new data. The registry supports versioned emulators
-so you can track changes over time. Active learning automatically identifies
-where the emulator needs updating.
-
-**Q: Is there overhead to checking the emulator?**
-
-Negligible. Checking the emulator takes ~1ms. If your full function takes
-seconds or minutes, the check is invisible. If it takes <10ms, don't bother
-with emulation (the overhead isn't worth it).
+The recommendation includes a ``confidence`` score. Low confidence
+automatically falls back to the deterministic ``ResourceAdvisor``. You can
+also set hard ceilings via ``max_workers`` to bound any prediction.
 
 
 What You Learned
@@ -506,31 +339,26 @@ What You Learned
      - Input variables the model uses for predictions
    * - Model
      - Mathematical function learned from data (inputs → predictions)
-   * - Surrogate/Emulator
-     - Fast approximation of an expensive computation
-   * - Uncertainty
-     - Quantification of how confident a prediction is
-   * - Confidence Threshold
-     - Minimum confidence required to use the fast path
-   * - Active Learning
-     - Strategically choosing which data to learn from next
+   * - Confidence
+     - How sure the model is in a particular prediction
    * - Cross-Validation
      - Testing model quality by splitting data into train/test sets
    * - Gradient Boosting
      - ML algorithm using sequential corrective decision trees
-   * - Confidence-Gated Routing
-     - Using confidence to choose between emulator and full model
+   * - Adaptive Scaling
+     - Adjusting worker counts in real time based on workload signals
 
 
 Next Steps
 -----------
 
-You now understand how ML enhances workflow optimization and model emulation.
+You now understand how ML enhances workflow optimization through learned
+resource advising and adaptive scaling.
 
 * **Next beginner tutorial:** :ref:`beginner_ai_composition` — using AI
   assistants for workflow development
-* **Standard tutorial:** :ref:`tutorial_ml_advanced` — advanced ML patterns,
-  hyperparameter tuning, and emulator calibration
+* **Standard tutorial:** :ref:`tutorial_ml_advanced` — advanced ML patterns
+  and hyperparameter tuning
 * **Try it:** Run your workflow 5+ times with different inputs. Then use
   ``LearnedAdvisor.from_history()`` to see what it recommends. Compare the
   ML recommendation to your current resource allocation.

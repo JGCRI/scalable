@@ -1,10 +1,10 @@
 ML Optimization
 ===============
 
-The :mod:`scalable.ml` package (Phase 5) provides machine-learning-backed
-resource prediction, adaptive worker scaling, and distributed hyperparameter
-tuning. All features degrade gracefully to Phase 2 heuristic advising when
-``scalable[ml]`` is not installed.
+The :mod:`scalable.ml` package provides machine-learning-backed resource
+prediction, adaptive worker scaling, and distributed hyperparameter tuning.
+All features degrade seamlessly to heuristic advising when ``scalable[ml]``
+is not installed.
 
 Installation
 ------------
@@ -31,7 +31,7 @@ trained on run telemetry history.
        "./.scalable/runs",
        model_type="gradient_boosting",
    )
-   recommendation = advisor.recommend(task="run_gcam", target="local")
+   recommendation = advisor.recommend(task="run_demeter_scenario", target="local")
    print(recommendation.resources)
    print(recommendation.confidence)
 
@@ -42,7 +42,7 @@ Supported model types:
 - ``quantile_regression`` — quantile regression for interval estimates
 
 When insufficient training data is available, ``LearnedAdvisor`` transparently
-falls back to the Phase 2 :class:`~scalable.advising.ResourceAdvisor` heuristic.
+falls back to the :class:`~scalable.advising.ResourceAdvisor` heuristic.
 
 AdaptiveScaler
 --------------
@@ -123,8 +123,8 @@ command line:
 
 .. code-block:: bash
 
-   scalable advise --task run_gcam --target local --confidence 0.95
-   scalable advise --task run_gcam --model-type random_forest --format json
+   scalable advise --task run_demeter_scenario --target local --confidence 0.95
+   scalable advise --task run_demeter_scenario --model-type random_forest --format json
 
 Options:
 

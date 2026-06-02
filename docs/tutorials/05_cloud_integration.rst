@@ -44,7 +44,7 @@ The AWS provider uses ``dask-cloudprovider`` to launch Dask workers on Fargate
    # scalable.yaml
    version: 1
    project:
-     name: energy-model-aws
+     name: demeter-lulcc-aws
      default_storage: s3://${S3_BUCKET}/scalable-runs/
 
    targets:
@@ -68,11 +68,11 @@ The AWS provider uses ``dask-cloudprovider`` to launch Dask workers on Fargate
          maximum: 20
 
    components:
-     gcam:
-       image: ${ECR_IMAGE_GCAM}
+     demeter:
+       image: ${ECR_DEMETER_IMAGE}
        cpus: 4
        memory: 16G
-       tags: [multi-sector-dynamics, energy]
+       tags: [lulcc, downscaling, gcam]
 
      postprocess:
        cpus: 2
@@ -80,8 +80,8 @@ The AWS provider uses ``dask-cloudprovider`` to launch Dask workers on Fargate
        tags: [analysis]
 
    tasks:
-     run_gcam:
-       component: gcam
+     run_demeter_scenario:
+       component: demeter
        cache: true
        outputs:
          database: dir
@@ -135,12 +135,12 @@ Before running, ensure these AWS resources exist:
 
 .. code-block:: bash
 
-   aws ecr create-repository --repository-name energy-model
+   aws ecr create-repository --repository-name demeter
    # Push your image
-   docker build -t energy-model:latest .
-   docker tag energy-model:latest 123456789.dkr.ecr.us-east-1.amazonaws.com/energy-model:latest
+   docker build -t demeter:2.0.1 .
+   docker tag demeter:2.0.1 123456789.dkr.ecr.us-east-1.amazonaws.com/demeter:2.0.1
    aws ecr get-login-password | docker login --username AWS --password-stdin 123456789.dkr.ecr.us-east-1.amazonaws.com
-   docker push 123456789.dkr.ecr.us-east-1.amazonaws.com/energy-model:latest
+   docker push 123456789.dkr.ecr.us-east-1.amazonaws.com/demeter:2.0.1
 
 **2. VPC + Subnets:**
 
@@ -239,7 +239,7 @@ compute:
        cluster_type: cloud_run
        worker_cpu: 4
        worker_mem: 16Gi
-       image: gcr.io/${GCP_PROJECT_ID}/energy-model:latest
+       image: gcr.io/${GCP_PROJECT_ID}/demeter:2.0.1
        service_account: ${GCP_SERVICE_ACCOUNT}
        adaptive:
          minimum: 1
@@ -256,7 +256,7 @@ GCP-specific setup:
    gcloud auth application-default login
 
    # Push image to GCR
-   gcloud builds submit --tag gcr.io/my-project/energy-model:latest .
+   gcloud builds submit --tag gcr.io/my-project/demeter:2.0.1 .
 
    # Create GCS bucket for artifacts
    gsutil mb -l us-central1 gs://my-bucket/
@@ -303,7 +303,7 @@ for paths).
    client = session.start()
 
    # Run simulation
-   result = client.submit(run_gcam, scenario_params, tag="gcam").result()
+   result = client.submit(run_demeter_scenario, scenario_params, tag="demeter").result()
 
    # Persist output artifact to configured storage
    store = build_artifact_store(session.manifest.project.default_storage)
@@ -365,7 +365,7 @@ machines share results:
 .. code-block:: yaml
 
    project:
-     name: energy-forecast
+     name: demeter-lulcc
      default_storage: s3://my-bucket/outputs/
 
 Now:
@@ -386,15 +386,15 @@ For production deployments, maintain a ``.env`` template:
 
    # .env.cloud (do not commit secrets — use secrets manager)
    AWS_REGION=us-east-1
-   S3_BUCKET=energy-prod-artifacts
-   ECR_IMAGE=123456789.dkr.ecr.us-east-1.amazonaws.com/energy-model:latest
-   ECR_IMAGE_GCAM=123456789.dkr.ecr.us-east-1.amazonaws.com/gridlabd:5.0
+   S3_BUCKET=demeter-prod-artifacts
+   ECR_IMAGE=123456789.dkr.ecr.us-east-1.amazonaws.com/demeter:2.0.1
+   ECR_DEMETER_IMAGE=123456789.dkr.ecr.us-east-1.amazonaws.com/demeter:2.0.1
    EXECUTION_ROLE_ARN=arn:aws:iam::123456789:role/ecsTaskExecutionRole
    TASK_ROLE_ARN=arn:aws:iam::123456789:role/scalableTaskRole
    SUBNET_A=subnet-abc123
    SUBNET_B=subnet-def456
    SG_ID=sg-xyz789
-   SCALABLE_CACHE_REMOTE=s3://energy-prod-artifacts/cache/
+   SCALABLE_CACHE_REMOTE=s3://demeter-prod-artifacts/cache/
 
 Load before running:
 
@@ -415,7 +415,7 @@ Troubleshooting
 **Fargate task fails with "CannotPullContainerError"**
   The execution role lacks ECR permissions, the image URI is wrong, or the
   image doesn't exist in the specified region. Verify with:
-  ``aws ecr describe-images --repository-name energy-model``.
+  ``aws ecr describe-images --repository-name demeter``.
 
 **Workers can't connect to scheduler**
   Security group must allow inbound TCP on the Dask scheduler port (8786)
