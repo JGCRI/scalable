@@ -885,7 +885,7 @@ class JobQueueCluster(SpecCluster):
         To explicitly tear the cluster down, call :meth:`shutdown` (or
         :meth:`close`) instead.
         """
-        return super().scale(n=n, jobs=jobs, memory=memory, cores=cores)
+        return super().scale(n=( jobs if n is None else n), memory=memory, cores=cores)
 
     def shutdown(self) -> Any:
         """Mark the cluster as exiting and scale workers to zero.
