@@ -45,7 +45,7 @@ class ScalableClient(Client):
         super().__init__(address=cluster, *args, **kwargs)
         self._telemetry_store = None
         if isinstance(cluster, SlurmCluster):
-            self.register_scheduler_plugin(SlurmSchedulerPlugin(None))
+            self.register_plugin(SlurmSchedulerPlugin(None))
 
     def set_telemetry_store(self, store: Any) -> None:
         """Attach an active telemetry store for task lifecycle instrumentation."""
