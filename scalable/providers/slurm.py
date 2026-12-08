@@ -38,6 +38,8 @@ class SlurmProvider(DeploymentProvider):
         _require_type(report, spec.target_name, options, "queue", str)
         _require_type(report, spec.target_name, options, "account", str)
         _require_type(report, spec.target_name, options, "interface", str)
+        _require_type(report, spec.target_name, options, "scheduler_interface", str)
+        _require_type(report, spec.target_name, options, "worker_interface", str)
         _require_type(report, spec.target_name, options, "logs_location", str)
         _require_type(report, spec.target_name, options, "name", str)
 

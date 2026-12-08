@@ -429,6 +429,9 @@ class JobQueueCluster(SpecCluster):
         # Options for both scheduler and workers
         interface=None,
         protocol=None,
+        # Optional per-role overrides; each falls back to ``interface``
+        scheduler_interface=None,
+        worker_interface=None,
         # Custom keywords
         config_overwrite=True,
         comm_port=None,
@@ -461,6 +464,9 @@ class JobQueueCluster(SpecCluster):
         
         if interface is None:
             interface = "ib0"
+
+        scheduler_interface = scheduler_interface or interface
+        worker_interface = worker_interface or interface
 
         if dashboard_address is not None:
             raise ValueError(
@@ -516,7 +522,7 @@ class JobQueueCluster(SpecCluster):
         # Use the same network interface as the workers if scheduler ip has not
         # been set through scheduler_options via 'host' or 'interface'
         if "host" not in scheduler_options and "interface" not in scheduler_options:
-            scheduler_options["interface"] = interface
+            scheduler_options["interface"] = scheduler_interface
 
         scheduler = {
             "cls": scheduler_cls,
@@ -533,7 +539,7 @@ class JobQueueCluster(SpecCluster):
 
         self.shared_temp_directory = shared_temp_directory
         
-        job_kwargs["interface"] = interface
+        job_kwargs["interface"] = worker_interface
         job_kwargs["protocol"] = protocol
         job_kwargs["security"] = self._get_worker_security(security)
         job_kwargs["comm_port"] = self.comm_port
