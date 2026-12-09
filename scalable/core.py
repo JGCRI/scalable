@@ -32,9 +32,13 @@ cluster_parameters = """
         Accounting string associated with each worker job. 
     comm_port : int
         The network port on which the cluster can contact the host 
-    config_overwrite : bool
-        Remake model config_dict with available containers and their paths only. 
-        Defaults to False.
+    config_path : str
+        The legacy config_dict is loaded from this YAML file (when it exists)
+        and every update is written back to it. 
+        Defaults to None.
+    discover_dockerfile : bool
+        Legacy behaviour, seeds the config_dict with info from a Dockerfile.
+        Defaults to False
     logs_location : str
         The location to store worker logs. Default to the logs folder in the 
         current directory.
@@ -433,10 +437,11 @@ class JobQueueCluster(SpecCluster):
         scheduler_interface=None,
         worker_interface=None,
         # Custom keywords
-        config_overwrite=True,
         comm_port=None,
         logs_location=None,
         suppress_logs=False,
+        config_path=None,
+        discover_dockerfile=False,
         **job_kwargs
     ) -> None:
         
@@ -504,7 +509,7 @@ class JobQueueCluster(SpecCluster):
         self.removed = {}
         self.status = Status.created
         self.specifications = {}
-        self.model_configs = ModelConfig(path_overwrite=config_overwrite)
+        self.model_configs = ModelConfig(path=config_path, discover_dockerfile=discover_dockerfile)
         self.exited = False
         self.active_job_ids = []
 
