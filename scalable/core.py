@@ -32,9 +32,13 @@ cluster_parameters = """
         Accounting string associated with each worker job. 
     comm_port : int
         The network port on which the cluster can contact the host 
-    config_overwrite : bool
-        Remake model config_dict with available containers and their paths only. 
-        Defaults to False.
+    config_path : str
+        The legacy config_dict is loaded from this YAML file (when it exists)
+        and every update is written back to it. 
+        Defaults to None.
+    discover_dockerfile : bool
+        Legacy behaviour, seeds the config_dict with info from a Dockerfile.
+        Defaults to False
     logs_location : str
         The location to store worker logs. Default to the logs folder in the 
         current directory.
@@ -429,11 +433,15 @@ class JobQueueCluster(SpecCluster):
         # Options for both scheduler and workers
         interface=None,
         protocol=None,
+        # Optional per-role overrides; each falls back to ``interface``
+        scheduler_interface=None,
+        worker_interface=None,
         # Custom keywords
-        config_overwrite=True,
         comm_port=None,
         logs_location=None,
         suppress_logs=False,
+        config_path=None,
+        discover_dockerfile=False,
         **job_kwargs
     ) -> None:
         
@@ -461,6 +469,9 @@ class JobQueueCluster(SpecCluster):
         
         if interface is None:
             interface = "ib0"
+
+        scheduler_interface = scheduler_interface or interface
+        worker_interface = worker_interface or interface
 
         if dashboard_address is not None:
             raise ValueError(
@@ -498,7 +509,7 @@ class JobQueueCluster(SpecCluster):
         self.removed = {}
         self.status = Status.created
         self.specifications = {}
-        self.model_configs = ModelConfig(path_overwrite=config_overwrite)
+        self.model_configs = ModelConfig(path=config_path, discover_dockerfile=discover_dockerfile)
         self.exited = False
         self.active_job_ids = []
 
@@ -516,7 +527,7 @@ class JobQueueCluster(SpecCluster):
         # Use the same network interface as the workers if scheduler ip has not
         # been set through scheduler_options via 'host' or 'interface'
         if "host" not in scheduler_options and "interface" not in scheduler_options:
-            scheduler_options["interface"] = interface
+            scheduler_options["interface"] = scheduler_interface
 
         scheduler = {
             "cls": scheduler_cls,
@@ -533,7 +544,7 @@ class JobQueueCluster(SpecCluster):
 
         self.shared_temp_directory = shared_temp_directory
         
-        job_kwargs["interface"] = interface
+        job_kwargs["interface"] = worker_interface
         job_kwargs["protocol"] = protocol
         job_kwargs["security"] = self._get_worker_security(security)
         job_kwargs["comm_port"] = self.comm_port
@@ -879,7 +890,7 @@ class JobQueueCluster(SpecCluster):
         To explicitly tear the cluster down, call :meth:`shutdown` (or
         :meth:`close`) instead.
         """
-        return super().scale(n=n, jobs=jobs, memory=memory, cores=cores)
+        return super().scale(n=( jobs if n is None else n), memory=memory, cores=cores)
 
     def shutdown(self) -> Any:
         """Mark the cluster as exiting and scale workers to zero.

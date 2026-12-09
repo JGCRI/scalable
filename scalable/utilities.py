@@ -14,7 +14,13 @@ from dask.utils import parse_bytes
 
 from .common import logger
 
+import re
+
 comm_port_regex = r'0\.0\.0\.0:(\d{1,5})'
+
+_DOCKERFILE_STAGE_RE = re.compile(
+    r"^FROM\s+\S+\s+AS\s+(\S+)\s*$", re.IGNORECASE | re.MULTILINE
+)
 
 # Set to True when legacy ModelConfig initialization is invoked via the
 # manifest adapter/provider compatibility path. Direct user calls remain
@@ -94,133 +100,74 @@ def run_bootstrap() -> None:
         sys.exit(result.returncode)
 
 class ModelConfig:
-    """ModelConfig class to represent the resource requirements for each model
-    or container in the cluster. 
+    """Per-container resource/launch settings, keyed by component tag.
 
-    Essentially a wrapper around config_dict.yaml which stores information 
-    such as CPU cores and Memory needed, paths of mounted volumes, and paths 
-    of the .sif container file for each of the containers/models. 
+    By default this is a plain in-memory dict populated by
+    :meth:`SlurmCluster.add_container` (which the manifest adapter calls for
+    every component). Nothing is read from or written to disk.
 
-    Attributes
+    Parameters
     ----------
-    config_dict : dict
-        A nested dictionary which stores config_dict.yaml. This dict is either 
-        read from config_dict or a new one is made and written to config_dict. 
-    path : str
-        The path at which config_dict.yaml resides or is to be written to.
-
-    Methods
-    -------
-    update_dict(tag, key, value)
-        Update any of the stored information in the config_dict.
+    path : str, optional
+        If given, the dict is loaded from this YAML file (when it exists) and
+        every update is written back to it.
+    discover_dockerfile : bool
+        Legacy behaviour. Seed the dict with one entry per
+        ``FROM <image> AS <name>`` stage in ``./Dockerfile``. Deprecated.
     """
 
-    def __init__(self, path: str | None = None, path_overwrite: bool = True) -> None:
-        """
-        
-        Parameters
-        ----------
-        path : str
-            The path at which the config_dict.yaml file resides or is to be 
-            written to. Defaults to scalable/config_dict.yaml in the current 
-            workingdirectory.
-        path_overwrite : bool
-            A flag to determine if the config_dict should be overwritten with
-            fresh data or older data such as previously set binded directories.
-            Defaults to True so a new config_dict is made.
-        """
-        if not _MODELCONFIG_ADAPTER_CONTEXT:
+    def __init__(
+        self,
+        path: str | None = None,
+        *,
+        discover_dockerfile: bool = False,
+    ) -> None:
+        self.config_dict: dict[str, dict[str, Any]] = {}
+        self.path = os.path.abspath(path) if path else None
+
+        if self.path and os.path.exists(self.path):
+            with open(self.path, "r") as f:
+                self.config_dict = yaml.safe_load(f) or {}
+
+        if discover_dockerfile:
             warnings.warn(
-                "ModelConfig Dockerfile discovery is deprecated and will be "
-                "replaced by scalable.yaml manifest parsing. Use "
-                "scalable.manifest.parser.parse_manifest(...) and provider "
-                "adapters instead.",
+                "Dockerfile discovery in ModelConfig is deprecated; declare "
+                "components in a scalable.yaml manifest instead.",
                 DeprecationWarning,
                 stacklevel=2,
             )
-        # HARDCODING CURRENT DIRECTORY
-        self.config_dict = {}
+            self._discover_from_dockerfile()
+            self._save()
+
+    def _discover_from_dockerfile(self) -> None:
         cwd = os.getcwd()
-        if path is None:
-            self.path = os.path.abspath(os.path.join(cwd, "config_dict.yaml"))
-        else:
-            self.path = os.path.abspath(path)
-        dockerfile_path = os.path.abspath(os.path.join(cwd, "Dockerfile"))
-        list_avail_command = (
-            r"sed -n 's/^FROM[[:space:]]\+[^ ]\+[[:space:]]\+AS[[:space:]]\+\([^ ]\+\)$/\\1/p' "
-            + dockerfile_path
-        )
-        # NOTE: this shell-out is part of the legacy Dockerfile-as-config
-        # behaviour scheduled for replacement under plan item M6 (manifest
-        # parser); don't add features here, replace it.
-        result = subprocess.run(  # noqa: S602 - legacy Dockerfile parser
-            list_avail_command,
-            capture_output=True,
-            shell=True,
-            check=False,
-        )
-        if result.returncode == 0:
-            avail_containers = result.stdout.decode('utf-8').split('\n')
-            try:
-                avail_containers.remove("build_env")
-            except ValueError:
-                pass
-            avail_containers = list(filter(bool, avail_containers))
-            avail_containers = [container.replace('\r', '') for container in avail_containers]
-        else:
-            logger.error("Failed to run sed command...manual entry of container info may be required")
+        dockerfile = os.path.join(cwd, "Dockerfile")
+        try:
+            with open(dockerfile, "r") as f:
+                text = f.read()
+        except OSError:
+            logger.error("discover_dockerfile=True but %s could not be read", dockerfile)
             return
-        if not os.path.exists(self.path):
-            logger.warning("No resource dict found...making one")
-            path_overwrite = True
-            for container in avail_containers:
-                self.config_dict[container] = ModelConfig.default_spec()
-        else:
-            with open(self.path, 'r') as config_dict:
-                self.config_dict = yaml.safe_load(config_dict)
-        if path_overwrite:
-            for container in avail_containers:
-                container_path = os.path.abspath(os.path.join(cwd, "containers", f"{container}_container.sif"))
-                if not os.path.exists(container_path):
-                    container_path = ""
-                if container not in self.config_dict:
-                    self.config_dict[container] = ModelConfig.default_spec()
-                self.config_dict[container]['Path'] = container_path
-            with open(self.path, 'w') as config:
-                yaml.dump(self.config_dict, config)
-            
+        for name in _DOCKERFILE_STAGE_RE.findall(text):
+            if name == "build_env":
+                continue
+            entry = self.config_dict.setdefault(name, ModelConfig.default_spec())
+            sif = os.path.join(cwd, "containers", f"{name}_container.sif")
+            entry["Path"] = sif if os.path.exists(sif) else ""
+
+    def _save(self) -> None:
+        if self.path:
+            with open(self.path, "w") as f:
+                yaml.dump(self.config_dict, f)
 
     def update_dict(self, tag: str, key: str, value: Any) -> None:
-        """Update information stored about a container in the config_dict. 
-
-        Raises
-        ------
-        KeyError
-            If the tag passed doesn't correspond to a container's/model's tag. 
-        """
-        try:
-            self.config_dict[tag][key] = value
-            with open(self.path, 'w') as config:
-                yaml.dump(self.config_dict, config)
-        except KeyError:
-            msg = f"The given key {key} is not in the dictionary. The available keys are \
-            {list(self.config_dict.keys())}"
-            logger.error(msg)
-            logger.error("Please try again")
+        """Set ``config_dict[tag][key]``, creating the tag if needed."""
+        self.config_dict.setdefault(tag, ModelConfig.default_spec())[key] = value
+        self._save()
 
     @staticmethod
     def default_spec() -> dict[str, int | str]:
-        """Return a default specification for a container.
-        
-        Returns
-        -------
-        dict
-            A dictionary containing the default specifications for a container."""
-        config = {}
-        config['CPUs'] = 4
-        config['Memory'] = "8G"
-        return config
-
+        return {"CPUs": 4, "Memory": "8G"}
 
 
 class HardwareResources:

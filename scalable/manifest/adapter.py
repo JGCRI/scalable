@@ -31,6 +31,9 @@ def build_slurm_cluster_kwargs(spec: DeploymentSpec) -> dict[str, Any]:
     }
     if "comm_port" in options:
         kwargs["comm_port"] = options["comm_port"]
+    for key in ("scheduler_interface", "worker_interface"):
+        if options.get(key):
+            kwargs[key] = options[key]
     return kwargs
 
 
